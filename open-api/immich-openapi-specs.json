@@ -19474,6 +19474,79 @@
         ],
         "type": "object"
       },
+      "AdminConfigCleanupDto": {
+        "properties": {
+          "cronExpression": {
+            "description": "Cron expression",
+            "type": "string"
+          },
+          "dryRun": {
+            "description": "Log what a run would delete without deleting",
+            "type": "boolean"
+          },
+          "enabled": {
+            "description": "Run the cleanup queue on a schedule",
+            "type": "boolean"
+          },
+          "excludeAlbums": {
+            "description": "Never suggest assets that are in an album",
+            "type": "boolean"
+          },
+          "runLimit": {
+            "description": "Maximum queued assets processed per run",
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "weights": {
+            "$ref": "#/components/schemas/AdminConfigCleanupWeightsDto"
+          }
+        },
+        "required": [
+          "cronExpression",
+          "dryRun",
+          "enabled",
+          "excludeAlbums",
+          "runLimit",
+          "weights"
+        ],
+        "type": "object"
+      },
+      "AdminConfigCleanupWeightsDto": {
+        "properties": {
+          "age": {
+            "description": "Weight of capture age",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
+          "burst": {
+            "description": "Weight of photos taken the same day",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
+          "duplicate": {
+            "description": "Weight of being a non-best duplicate",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
+          "size": {
+            "description": "Weight of file size",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "age",
+          "burst",
+          "duplicate",
+          "size"
+        ],
+        "type": "object"
+      },
       "AdminConfigClipDto": {
         "properties": {
           "enabled": {
@@ -19520,6 +19593,9 @@
         "properties": {
           "backup": {
             "$ref": "#/components/schemas/AdminConfigBackupsDto"
+          },
+          "cleanup": {
+            "$ref": "#/components/schemas/AdminConfigCleanupDto"
           },
           "ffmpeg": {
             "$ref": "#/components/schemas/AdminConfigFFmpegDto"
@@ -19590,6 +19666,7 @@
         },
         "required": [
           "backup",
+          "cleanup",
           "ffmpeg",
           "image",
           "integrityChecks",

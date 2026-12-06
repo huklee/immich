@@ -423,6 +423,23 @@ const AdminConfigSchemaWithVisibility = z
         days: z.int().min(0).describe('Days').meta({ visibility: User }),
       })
       .meta({ id: 'AdminConfigTrashDto' }),
+    cleanup: z
+      .object({
+        enabled: configBool.describe('Run the cleanup queue on a schedule'),
+        cronExpression: cronExpressionSchema,
+        runLimit: z.int().min(1).describe('Maximum queued assets processed per run'),
+        dryRun: configBool.describe('Log what a run would delete without deleting'),
+        excludeAlbums: configBool.describe('Never suggest assets that are in an album'),
+        weights: z
+          .object({
+            age: z.number().min(0).describe('Weight of capture age').meta({ format: 'double' }),
+            burst: z.number().min(0).describe('Weight of photos taken the same day').meta({ format: 'double' }),
+            size: z.number().min(0).describe('Weight of file size').meta({ format: 'double' }),
+            duplicate: z.number().min(0).describe('Weight of being a non-best duplicate').meta({ format: 'double' }),
+          })
+          .meta({ id: 'AdminConfigCleanupWeightsDto' }),
+      })
+      .meta({ id: 'AdminConfigCleanupDto' }),
     theme: z.object({ customCss: z.string().describe('Custom CSS for theming') }).meta({ id: 'AdminConfigThemeDto' }),
     library: z
       .object({
@@ -866,6 +883,14 @@ export const defaults = Object.freeze<SystemConfig>({
   trash: {
     enabled: true,
     days: 30,
+  },
+  cleanup: {
+    enabled: true,
+    cronExpression: '0 */6 * * *',
+    runLimit: 300,
+    dryRun: true,
+    excludeAlbums: true,
+    weights: { age: 0.35, burst: 0.25, size: 0.2, duplicate: 0.2 },
   },
   theme: {
     customCss: '',

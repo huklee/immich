@@ -65,6 +65,29 @@ export type AdminConfigDatabaseBackupDto = {
 export type AdminConfigBackupsDto = {
     database: AdminConfigDatabaseBackupDto;
 };
+export type AdminConfigCleanupWeightsDto = {
+    /** Weight of capture age */
+    age: number;
+    /** Weight of photos taken the same day */
+    burst: number;
+    /** Weight of being a non-best duplicate */
+    duplicate: number;
+    /** Weight of file size */
+    size: number;
+};
+export type AdminConfigCleanupDto = {
+    /** Cron expression */
+    cronExpression: string;
+    /** Log what a run would delete without deleting */
+    dryRun: boolean;
+    /** Run the cleanup queue on a schedule */
+    enabled: boolean;
+    /** Never suggest assets that are in an album */
+    excludeAlbums: boolean;
+    /** Maximum queued assets processed per run */
+    runLimit: number;
+    weights: AdminConfigCleanupWeightsDto;
+};
 export type AdminConfigFFmpegRealtimeDto = {
     /** Enable real-time HLS transcoding (alpha) */
     enabled: boolean;
@@ -433,6 +456,7 @@ export type AdminConfigUserDto = {
 };
 export type AdminConfigDto = {
     backup: AdminConfigBackupsDto;
+    cleanup: AdminConfigCleanupDto;
     ffmpeg: AdminConfigFFmpegDto;
     image: AdminConfigImageDto;
     integrityChecks: AdminConfigIntegrityChecksDto;
