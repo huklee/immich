@@ -37,6 +37,7 @@ export const connectChrome = async ({
         '--disable-background-timer-throttling',
         '--disable-backgrounding-occluded-windows',
         '--disable-renderer-backgrounding',
+        '--mute-audio',
       ],
       { detached: true, stdio: 'ignore' },
     ).unref();
