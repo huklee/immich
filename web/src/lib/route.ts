@@ -132,6 +132,10 @@ export const Route = {
   viewUser: ({ id }: { id: string }) => `/admin/users/${id}`,
   editUser: ({ id }: { id: string }) => `/admin/users/${id}/edit`,
 
+  // cleanup
+  cleanup: (params?: { type?: string; value?: string }) => '/cleanup' + asQueryString(params),
+  cleanupQueue: () => '/cleanup/queue',
+
   // utilities
   utilities: () => '/utilities',
   duplicatesUtility: (params?: { index?: number }) => '/utilities/duplicates' + asQueryString(params),

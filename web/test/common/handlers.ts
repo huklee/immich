@@ -240,6 +240,15 @@ export const createHandlers = (data: MockData): Handlers => {
     checkBulkUpload: ({ body }) => ({
       json: { results: body.assets.map(({ id }) => ({ id, action: AssetUploadAction.Accept })) },
     }),
+    getCleanupScopes: () => ({ json: [] }),
+    getCleanupDeck: () => ({ json: { cards: [], nextCursor: null } }),
+    getCleanupQueue: () => ({ json: { items: [], nextRunAt: null, dryRun: true } }),
+    keepCleanupAssets: () => ({ status: 204 }),
+    unkeepCleanupAssets: () => ({ status: 204 }),
+    enqueueCleanupAssets: () => ({ status: 204 }),
+    dequeueCleanupAssets: () => ({ status: 204 }),
+    reportCleanupResults: () => ({ status: 204 }),
+    runCleanup: () => ({ status: 204 }),
     getAssetDuplicates: () => ({ json: data.duplicateList() }),
     resolveDuplicates: ({ body }) => ({ json: data.resolveDuplicates(body) }),
     deleteDuplicates: ({ body }) => {

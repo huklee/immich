@@ -15,6 +15,7 @@
     mdiAccountOutline,
     mdiArchiveArrowDown,
     mdiArchiveArrowDownOutline,
+    mdiBroom,
     mdiCards,
     mdiCardsOutline,
     mdiFolderOutline,
@@ -103,6 +104,8 @@
   {#if authManager.preferences.folders.enabled && authManager.preferences.folders.sidebarWeb}
     <NavbarItem title={$t('folders')} href={Route.folders()} icon={{ icon: mdiFolderOutline, flipped: true }} />
   {/if}
+
+  <NavbarItem title={$t('cleanup')} href={Route.cleanup()} icon={mdiBroom} />
 
   <NavbarItem title={$t('utilities')} href={Route.utilities()} icon={mdiToolboxOutline} activeIcon={mdiToolbox} />
 

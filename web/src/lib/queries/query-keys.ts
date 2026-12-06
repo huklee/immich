@@ -87,6 +87,11 @@ export const QueryKeys = {
   // settings
   userConfig: () => ['config'],
 
+  // cleanup
+  cleanup: () => ['cleanup'],
+  cleanupScopes: () => [...QueryKeys.cleanup(), 'scopes'],
+  cleanupQueue: () => [...QueryKeys.cleanup(), 'queue'],
+
   // duplicates
   duplicates: () => ['duplicates'],
 

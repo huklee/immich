@@ -1,0 +1,61 @@
+import { test } from '#test/unit/fixtures.ts';
+import { AssetTypeEnum, CleanupQueueStatus, type CleanupQueueItemDto } from '@immich/sdk';
+import { expect } from 'vitest';
+import { page } from 'vitest/browser';
+import Page from './+page.svelte';
+import { load } from './+page.ts';
+
+const item = (assetId: string, overrides: Partial<CleanupQueueItemDto> = {}): CleanupQueueItemDto => ({
+  assetId,
+  queuedAt: '2026-12-06T00:00:00.000Z',
+  status: CleanupQueueStatus.Pending,
+  attempts: 0,
+  error: null,
+  originalFileName: `${assetId}.jpg`,
+  localDateTime: '2020-01-01T10:00:00.000Z',
+  type: AssetTypeEnum.Image,
+  fileSize: 1024,
+  ...overrides,
+});
+
+const a = '00000000-0000-4000-8000-00000000000a';
+const b = '00000000-0000-4000-8000-00000000000b';
+
+test('lists queued items with status, next run and dry-run notice', async ({ api, render }) => {
+  api.on({
+    getCleanupQueue: () => ({
+      json: {
+        items: [item(a), item(b, { status: CleanupQueueStatus.Failed, attempts: 3, error: 'not found' })],
+        nextRunAt: '2026-12-06T06:00:00.000Z',
+        dryRun: true,
+      },
+    }),
+  });
+
+  await render(Page, load);
+
+  await expect.element(page.getByTestId('cleanup-queue-item')).toHaveLength(2);
+  await expect.element(page.getByText('not found')).toBeVisible();
+  await expect.element(page.getByText('cleanup_dry_run_notice')).toBeVisible();
+  await expect.element(page.getByTestId('cleanup-next-run')).toBeVisible();
+});
+
+test('cancels one item or all items', async ({ api, render, settle }) => {
+  api.on({ getCleanupQueue: () => ({ json: { items: [item(a), item(b)], nextRunAt: null, dryRun: false } }) });
+
+  await render(Page, load);
+
+  await page.getByRole('button', { name: 'cancel', exact: true }).first().click();
+  await settle();
+  expect(api.dequeueCleanupAssets).toHaveBeenCalledWith({ body: { ids: [a] } });
+
+  await page.getByRole('button', { name: 'cleanup_cancel_all' }).click();
+  await settle();
+  expect(api.dequeueCleanupAssets).toHaveBeenCalledWith({ body: { ids: [a, b] } });
+  await expect.element(page.getByText('cleanup_dry_run_notice')).not.toBeInTheDocument();
+});
+
+test('shows an empty queue', async ({ render }) => {
+  await render(Page, load);
+  await expect.element(page.getByText('cleanup_queue_empty')).toBeVisible();
+});
