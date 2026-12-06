@@ -12,10 +12,25 @@ export class LoginRequiredError extends Error {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const muteMedia = () => {
+  const mute = (event: Event) => {
+    if (event.target instanceof HTMLMediaElement) {
+      event.target.muted = true;
+    }
+  };
+  for (const type of ['play', 'playing', 'loadedmetadata']) {
+    document.addEventListener(type, mute, true);
+  }
+  for (const media of document.querySelectorAll('video, audio')) {
+    (media as HTMLMediaElement).muted = true;
+  }
+};
+
 export class GooglePhotos {
   private page: Page;
   private base: string;
   private delayMs: number;
+  private muted?: Promise<void>;
 
   constructor(page: Page, base: string, delayMs: number) {
     this.page = page;
@@ -23,7 +38,13 @@ export class GooglePhotos {
     this.delayMs = delayMs;
   }
 
+  private mute() {
+    this.muted ??= Promise.all([this.page.addInitScript(muteMedia), this.page.evaluate(muteMedia).catch(() => {})]).then(() => {});
+    return this.muted;
+  }
+
   private async open(url: string) {
+    await this.mute();
     await this.page.goto(url, { waitUntil: 'commit', timeout: 60_000 });
     if (urls.isLogin(this.page.url())) {
       throw new LoginRequiredError();
@@ -32,6 +53,7 @@ export class GooglePhotos {
   }
 
   private async showPhoto(id: string, maxHops = 10) {
+    await this.mute();
     if (this.page.url().includes('/photo/')) {
       for (let hop = 0; hop < maxHops; hop++) {
         const before = this.page.url();
