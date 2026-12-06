@@ -294,6 +294,7 @@
         style:transition={drag.active ? 'none' : 'transform 150ms ease-out'}
         onpointerdown={onPointerDown}
         data-testid="cleanup-card"
+        data-asset-id={current.assets[0].id}
         role="group"
         aria-label={current.assets[0].originalFileName}
       >
