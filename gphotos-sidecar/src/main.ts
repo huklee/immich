@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { deleteDue } from './cleanup.ts';
-import { connectChrome } from './chrome.ts';
+import { connectChrome, serialize } from './chrome.ts';
 import { loadConfig, paths, syncCutoff } from './config.ts';
 import { GooglePhotos, LoginRequiredError } from './google.ts';
 import { Immich } from './immich.ts';
@@ -18,7 +18,11 @@ const log = (entry: Record<string, unknown>) => {
   console.log(JSON.stringify(entry));
 };
 
-const withGoogle = async <T>(fn: (google: GooglePhotos) => Promise<T>) => {
+const oneAtATime = serialize();
+
+const withGoogle = <T>(fn: (google: GooglePhotos) => Promise<T>) => oneAtATime(() => useGoogle(fn));
+
+const useGoogle = async <T>(fn: (google: GooglePhotos) => Promise<T>) => {
   const browser = await connectChrome({ chromePath: config.chromePath, cdpPort: config.cdpPort, profileDir: paths.profile });
   const context = browser.contexts()[0] ?? (await browser.newContext());
   // Reuse the open Google Photos tab: Chrome throttles background tabs until they barely load.
@@ -84,6 +88,7 @@ const syncAll = async () => {
   try {
     for (;;) {
       const summary = await runSync();
+      await deleteIfDue();
       if (!summary || summary.stopped || summary.ok === 0 || summary.pending <= summary.ok + summary.failed) {
         return;
       }
@@ -133,20 +138,26 @@ const runDelete = async () => {
   save();
 };
 
+const deleteIfDue = async () => {
+  const { items } = await requireApiKey()
+    .getDue()
+    .catch(() => ({ items: [] }));
+  if (items.length > 0) {
+    await runDelete();
+  }
+};
+
 const daemon = async () => {
   await serve();
-  let lastSyncDay = state.lastSync?.at.slice(0, 10);
+  let lastSyncDay: string | undefined;
   for (;;) {
     const now = new Date();
     const today = now.toISOString().slice(0, 10);
-    if (!state.lastSync || (now.getHours() >= config.syncHour && lastSyncDay !== today)) {
+    if (lastSyncDay === undefined || (now.getHours() >= config.syncHour && lastSyncDay !== today)) {
       await syncAll();
       lastSyncDay = today;
     }
-    const { items } = await requireApiKey().getDue().catch(() => ({ items: [] }));
-    if (items.length > 0) {
-      await runDelete();
-    }
+    await deleteIfDue();
     await new Promise((resolve) => setTimeout(resolve, config.deletePollMinutes * 60_000));
   }
 };
