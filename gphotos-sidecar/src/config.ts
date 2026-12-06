@@ -9,6 +9,7 @@ export type Config = {
   syncFrom: string | null;
   syncDays: number;
   syncLimit: number;
+  minFreeGB: number;
   syncHour: number;
   deletePollMinutes: number;
   actionDelayMs: number;
@@ -35,6 +36,7 @@ export const defaults: Config = {
   syncFrom: null,
   syncDays: 365,
   syncLimit: 500,
+  minFreeGB: 10,
   syncHour: 3,
   deletePollMinutes: 10,
   actionDelayMs: 1500,
