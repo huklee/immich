@@ -17,7 +17,7 @@
 ## 시작·재시작
 
 ```sh
-colima start                                   # 재부팅 후
+colima start --memory 2                        # 재부팅 후 (VM 2GB: 4GB면 8GB Mac이 스왑으로 느려져 Google Photos가 멈춤)
 docker compose -f mac/docker-compose.yml --env-file ~/Library/Application\ Support/immich-mac/env up -d
 tmux new -d -s immich -c ~/Work/immich ./mac/start-server.sh
 tmux new -d -s gphotos-sidecar -c ~/Work/immich/gphotos-sidecar 'node src/main.ts daemon'
@@ -41,6 +41,8 @@ tmux new -d -s gphotos-sidecar -c ~/Work/immich/gphotos-sidecar 'node src/main.t
 - 경로 공개(한 번만): `tailscale serve --bg --https=8456 --set-path /gphotos http://127.0.0.1:58457`
 - 터미널 확인: `node src/main.ts status`
 - 동기화 범위 기본: 최근 365일(`syncDays`), 1회 최대 500장(`syncLimit`)
+- 속도(이 Mac 실측): 타임라인 목록 약 2분(1년 3,667장), 사진당 약 2초 → 1년 약 2시간
+- 타임아웃이 잦으면: `memory_pressure`·`sysctl vm.swapusage`로 스왑 확인, Colima 메모리·다른 앱 줄이기. 사이드카 Chrome이 Rosetta(x86_64)로 떠 있지 않은지 확인(`vmmap --summary <pid> | grep "Code Type"`)
 
 ## 테스트
 

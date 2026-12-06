@@ -23,14 +23,20 @@ export const connectChrome = async ({
   profileDir: string;
 }): Promise<Browser> => {
   if (!(await isUp(cdpPort))) {
+    // Chrome is universal: from a Rosetta shell it would start as x86_64 and crawl, so force arm64 on Apple silicon.
+    const native = process.platform === 'darwin' && process.arch === 'arm64';
     spawn(
-      chromePath,
+      native ? '/usr/bin/arch' : chromePath,
       [
+        ...(native ? ['-arm64', chromePath] : []),
         `--user-data-dir=${profileDir}`,
         `--remote-debugging-port=${cdpPort}`,
         '--remote-debugging-address=127.0.0.1',
         '--no-first-run',
         '--no-default-browser-check',
+        '--disable-background-timer-throttling',
+        '--disable-backgrounding-occluded-windows',
+        '--disable-renderer-backgrounding',
       ],
       { detached: true, stdio: 'ignore' },
     ).unref();

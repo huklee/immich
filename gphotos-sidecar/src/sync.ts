@@ -26,7 +26,7 @@ export const syncRecent = async ({ google, immich, state, save, log, cutoff, lim
 
   for (const item of todo) {
     try {
-      const files = await google.download(item.id, downloadDir);
+      const files = await google.download(item.id, downloadDir).catch(() => google.download(item.id, downloadDir, true));
       let primary: string | undefined;
       for (const file of files) {
         const { id } = await immich.upload(file, item.id, item.takenAt);

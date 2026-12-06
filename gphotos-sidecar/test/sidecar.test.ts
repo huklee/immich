@@ -55,17 +55,21 @@ describe('syncCutoff', () => {
 });
 
 describe('sidecar against fake Google Photos and Immich', () => {
+  let launched: Browser;
   let browser: Browser;
   const recent = new Date();
   const label = (date: Date, kind = 'Photo') =>
     `${kind} - Landscape - ${date.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' })}`;
 
   before(async () => {
-    browser = await chromium.launch({ executablePath: defaults.chromePath, headless: true });
+    // Same path as production: drive the default profile of a Chrome reached over CDP.
+    launched = await chromium.launch({ executablePath: defaults.chromePath, headless: true, args: ['--remote-debugging-port=9556'] });
+    browser = await chromium.connectOverCDP('http://127.0.0.1:9556');
   });
 
   after(async () => {
     await browser.close();
+    await launched.close();
   });
 
   const setup = async () => {
@@ -75,8 +79,7 @@ describe('sidecar against fake Google Photos and Immich', () => {
       { id: 'old3', label: label(new Date('2020-01-01T10:00:00')) },
     ]);
     const immich = await startFakeImmich();
-    const context = await browser.newContext({ acceptDownloads: true });
-    const page = await context.newPage();
+    const page = await browser.contexts()[0].newPage();
     const state: State = { imported: {}, loginRequired: false };
     const log: Record<string, unknown>[] = [];
     return {
@@ -87,7 +90,7 @@ describe('sidecar against fake Google Photos and Immich', () => {
       driver: new GooglePhotos(page, google.url, 0),
       client: new Immich(immich.url, 'test-key'),
       close: async () => {
-        await context.close();
+        await page.close();
         google.close();
         immich.close();
       },
@@ -111,6 +114,7 @@ describe('sidecar against fake Google Photos and Immich', () => {
 
       assert.deepEqual(summary, { found: 2, pending: 0, ok: 2, failed: 0 });
       assert.deepEqual(t.google.state.downloads.toSorted(), ['live2', 'new1']);
+      assert.deepEqual(t.google.state.photoLoads, ['direct', 'arrow'], 'only the first photo is opened by URL');
       assert.deepEqual(
         t.immich.state.uploads.map(({ deviceAssetId, fileName }) => `${deviceAssetId}:${fileName}`).toSorted(),
         ['live2:live2.HEIC', 'live2:live2.MOV', 'new1:new1.jpg'],
@@ -133,6 +137,29 @@ describe('sidecar against fake Google Photos and Immich', () => {
       });
       assert.equal(again.ok, 0);
       assert.equal(t.google.state.downloads.length, 2);
+    } finally {
+      await t.close();
+    }
+  });
+
+  it('steps past already imported photos with the arrow key instead of reloading', async () => {
+    const t = await setup();
+    try {
+      t.state.imported = { live2: 'asset-x' };
+      const summary = await syncRecent({
+        google: t.driver,
+        immich: t.client,
+        state: t.state,
+        save: () => {},
+        log: () => {},
+        cutoff: new Date('2019-01-01'),
+        limit: 10,
+        downloadDir: mkdtempSync(join(tmpdir(), 'sidecar-')),
+        googleBase: t.google.url,
+      });
+      assert.deepEqual(summary, { found: 3, pending: 0, ok: 2, failed: 0 });
+      assert.deepEqual(t.google.state.downloads, ['new1', 'old3']);
+      assert.deepEqual(t.google.state.photoLoads, ['direct', 'arrow', 'arrow']);
     } finally {
       await t.close();
     }

@@ -17,7 +17,7 @@ const readBody = async (req: IncomingMessage) => {
 export type FakeItem = { id: string; label: string; zip?: boolean };
 
 export const startFakeGoogle = async (items: FakeItem[]) => {
-  const state = { loggedIn: true, deleted: [] as string[], downloads: [] as string[] };
+  const state = { loggedIn: true, deleted: [] as string[], downloads: [] as string[], photoLoads: [] as string[] };
   const live = () => items.filter(({ id }) => !state.deleted.includes(id));
 
   const server = createServer(async (req, res) => {
@@ -31,15 +31,19 @@ export const startFakeGoogle = async (items: FakeItem[]) => {
       return;
     }
     if (url.pathname === '/') {
-      const links = live()
-        .map(({ id, label }) => `<a href="./photo/${id}" aria-label="${label}">${id}</a>`)
-        .join('<br>');
-      res.end(`<html><body>${links}</body></html>`);
+      const links = live().map(({ id, label }) => `<a href="./photo/${id}" aria-label="${label}">${id}</a>`);
+      res.end(`<html><body style="height:200vh">${links[0] ?? ''}<script>
+let more = ${JSON.stringify(links.slice(1).join('<br>'))};
+addEventListener('wheel', (e) => { if (more && e.clientX > 0 && e.clientY > 0) { document.body.insertAdjacentHTML('beforeend', '<br>' + more); more = ''; } });
+</script></body></html>`);
       return;
     }
     const photo = url.pathname.match(/^\/photo\/([\w-]+)$/);
     if (photo) {
-      const item = live().find(({ id }) => id === photo[1]);
+      const index = live().findIndex(({ id }) => id === photo[1]);
+      const item = live()[index];
+      const next = live()[index + 1]?.id ?? null;
+      state.photoLoads.push(url.searchParams.get('via') ?? 'direct');
       if (!item) {
         res.end('<p>Photo not found</p>');
         return;
@@ -48,6 +52,7 @@ export const startFakeGoogle = async (items: FakeItem[]) => {
 <div id="dialog" hidden><button onclick="fetch('/delete/${item.id}',{method:'POST'}).then(()=>location.href='/')">Move to trash</button></div>
 <script>
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowRight' && ${JSON.stringify(next)}) { location.href = '/photo/' + ${JSON.stringify(next)} + '?via=arrow'; }
   if (e.key === 'D' && e.shiftKey) { const a = document.createElement('a'); a.href = '/download/${item.id}'; a.download = ''; document.body.append(a); a.click(); }
   if (e.key === '#') { document.getElementById('dialog').hidden = false; }
 });
