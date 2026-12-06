@@ -216,6 +216,8 @@ export const endpointTags: Record<ApiTag, string> = {
     'A tag is a user-defined label that can be applied to assets for organizational purposes. Tags can also be hierarchical, allowing for parent-child relationships between tags.',
   [ApiTag.Timeline]:
     'Specialized endpoints related to the timeline implementation used in the web application. External applications or tools should not use or rely on these endpoints, as they are subject to change without notice.',
+  [ApiTag.Cleanup]:
+    'Endpoints for the swipe cleanup: prioritized cleanup candidates, keep decisions and the scheduled deletion queue.',
   [ApiTag.Trash]:
     'Endpoints for managing the trash can, which includes assets that have been discarded. Items in the trash are automatically deleted after a configured amount of time.',
   [ApiTag.UsersAdmin]:

@@ -1678,6 +1678,84 @@ export type ValidateAccessTokenResponseDto = {
     /** Authentication status */
     authStatus: boolean;
 };
+export type CleanupAssetDto = {
+    /** Age factor (0-1) */
+    age: number;
+    /** Same-day volume factor (0-1) */
+    burst: number;
+    /** Number of candidate assets captured on the same day */
+    dayCount: number;
+    /** 1 when a better copy of this asset exists */
+    duplicate: number;
+    /** Duplicate group ID */
+    duplicateId: string | null;
+    /** Video duration */
+    duration: string | null;
+    /** File size in bytes */
+    fileSize: number;
+    /** Asset ID */
+    id: string;
+    /** How many times the asset was kept */
+    keepCount: number;
+    /** Local capture time */
+    localDateTime: string;
+    /** Original file name */
+    originalFileName: string;
+    /** Cleanup priority */
+    score: number;
+    /** File size factor (0-1) */
+    size: number;
+    "type": AssetTypeEnum;
+};
+export type CleanupCardDto = {
+    /** Assets on the card, best first */
+    assets: CleanupAssetDto[];
+    /** Duplicate group ID for group cards */
+    duplicateId: string | null;
+    /** Suggested asset to keep in a group card */
+    keepAssetId: string | null;
+};
+export type CleanupDeckResponseDto = {
+    /** Cards ordered by cleanup priority */
+    cards: CleanupCardDto[];
+    /** Cursor for the next page, null when the scope is exhausted */
+    nextCursor: string | null;
+};
+export type CleanupQueueItemDto = {
+    /** Asset ID */
+    assetId: string;
+    /** Failed delete attempts */
+    attempts: number;
+    /** Last error */
+    error: string | null;
+    /** File size in bytes */
+    fileSize: number;
+    /** Local capture time */
+    localDateTime: string;
+    /** Original file name */
+    originalFileName: string;
+    /** When the asset was queued */
+    queuedAt: string;
+    status: CleanupQueueStatus;
+    "type": AssetTypeEnum;
+};
+export type CleanupQueueResponseDto = {
+    /** Runs only log what they would delete */
+    dryRun: boolean;
+    /** Queued assets, oldest first */
+    items: CleanupQueueItemDto[];
+    /** Next scheduled run, null when disabled */
+    nextRunAt: string | null;
+};
+export type CleanupScopeResponseDto = {
+    /** Total size of the assets in bytes */
+    bytes: number;
+    /** Number of assets, or duplicate groups for the duplicate scope */
+    count: number;
+    "type": CleanupScopeType;
+    /** Day or month start (YYYY-MM-DD) for day and month scopes */
+    value: string | null;
+};
 export type ClusterGroupRequestResponseDto = {
     /** Cluster group the user is invited to join */
     clusterGroupId: string;
@@ -5634,6 +5712,101 @@ export function validateAccessToken(opts?: Oazapfts.RequestOpts) {
     }));
 }
 /**
+ * Get cleanup deck
+ */
+export function getCleanupDeck({ cursor, limit, $type, value }: {
+    cursor?: string;
+    limit?: number;
+    $type: CleanupScopeType;
+    value?: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: CleanupDeckResponseDto;
+    }>(`/cleanup/deck${QS.query(QS.explode({
+        cursor,
+        limit,
+        "type": $type,
+        value
+    }))}`, {
+        ...opts
+    }));
+}
+/**
+ * Undo keep
+ */
+export function unkeepCleanupAssets({ bulkIdsDto }: {
+    bulkIdsDto: BulkIdsDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText("/cleanup/keep", oazapfts.json({
+        ...opts,
+        method: "DELETE",
+        body: bulkIdsDto
+    })));
+}
+/**
+ * Keep assets
+ */
+export function keepCleanupAssets({ bulkIdsDto }: {
+    bulkIdsDto: BulkIdsDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText("/cleanup/keep", oazapfts.json({
+        ...opts,
+        method: "PUT",
+        body: bulkIdsDto
+    })));
+}
+/**
+ * Remove assets from the cleanup queue
+ */
+export function dequeueCleanupAssets({ bulkIdsDto }: {
+    bulkIdsDto: BulkIdsDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText("/cleanup/queue", oazapfts.json({
+        ...opts,
+        method: "DELETE",
+        body: bulkIdsDto
+    })));
+}
+/**
+ * Get cleanup queue
+ */
+export function getCleanupQueue({ status }: {
+    status?: CleanupQueueStatus;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: CleanupQueueResponseDto;
+    }>(`/cleanup/queue${QS.query(QS.explode({
+        status
+    }))}`, {
+        ...opts
+    }));
+}
+/**
+ * Queue assets for deletion
+ */
+export function enqueueCleanupAssets({ bulkIdsDto }: {
+    bulkIdsDto: BulkIdsDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText("/cleanup/queue", oazapfts.json({
+        ...opts,
+        method: "PUT",
+        body: bulkIdsDto
+    })));
+}
+/**
+ * Get cleanup scopes
+ */
+export function getCleanupScopes(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: CleanupScopeResponseDto[];
+    }>("/cleanup/scopes", {
+        ...opts
+    }));
+}
+/**
  * Retrieve cluster group requests
  */
 export function getClusterGroupRequests(opts?: Oazapfts.RequestOpts) {
@@ -8856,6 +9029,17 @@ export enum AssetMediaSize {
     Fullsize = "fullsize",
     Preview = "preview",
     Thumbnail = "thumbnail"
+}
+export enum CleanupScopeType {
+    Day = "day",
+    Month = "month",
+    Video = "video",
+    Duplicate = "duplicate"
+}
+export enum CleanupQueueStatus {
+    Pending = "pending",
+    Due = "due",
+    Failed = "failed"
 }
 export enum SourceType {
     MachineLearning = "machine-learning",
