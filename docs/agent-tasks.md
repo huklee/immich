@@ -93,11 +93,13 @@
 - [x] Google 페이지 셀렉터·단축키·URL을 `src/selectors.ts` 한 곳에 모음, 모의 Google Photos·모의 Immich 서버 fixture — 2026-12-06 15:05
 - [x] 테스트 11개(라벨 파싱·기간 계산·가져오기·라이브 포토 zip·상한·삭제·dry-run·연속 실패 중단·로그아웃 감지), 실제 headless Chrome 사용 — 2026-12-06 15:12
   - (추가) phase 6·7 코드(동기화·삭제)도 같이 작성됨. 실계정 확인은 사용자 로그인 후 진행
-- [ ] PR merge
+- [x] PR #6 merge — 2026-12-06 15:24
 
 ## Phase 6: 증분 동기화
 
 - [ ] 스파이크: 실계정 로그인 유지, 최근 항목 1장 원본 다운로드 (사용자 로그인 필요)
+  - (추가) 15:25 로그인 창 띄움, 사용자 로그인 대기 중. 대기하는 동안 phase 8을 먼저 진행
+  - (추가) 로그아웃 상태에서 Google이 `google.com/photos/about`로 보내는 것 확인 → 로그인 판별에 추가(테스트 포함)
 - [ ] 타임라인 순회(최신 → 시작일), 항목 ID·촬영 시각 수집
 - [ ] 원본 다운로드 → Immich 업로드 → 메타데이터 `gphotos` 기록, 이미 매핑된 항목 건너뜀
 - [ ] 이어하기(마지막 지점), 1회 상한, 사람 같은 지연
@@ -114,8 +116,9 @@
 
 ## Phase 8: Takeout 가져오기
 
-- [ ] `immich-go` 설치 절차와 실행 스크립트
-- [ ] Takeout JSON URL → `gphotos` 매핑 스크립트, 합성 Takeout fixture 테스트
+- [x] ~~`immich-go` 설치 절차와 실행 스크립트~~ → (변경) 사이드카 `takeout <폴더>` 명령이 직접 업로드하면서 Google ID를 기록. 별도 매칭 단계·외부 도구 불필요 — 2026-12-06 15:30
+- [x] Takeout JSON(`title`·`url`·`photoTakenTime`) → 업로드 시 촬영 시각 지정, `gphotos` 메타데이터·state 기록. JSON 없는 라이브 포토 MOV는 같은 이름의 사진에 붙여 업로드 — 2026-12-06 15:30
+- [x] 합성 Takeout fixture 테스트(`.supplemental-metadata.json`·`.json` 두 이름 형식, 라이브 포토, 짝 없는 파일 보고) — 2026-12-06 15:31
 - [ ] PR merge
 
 ## Phase 9: 배포·초기 세팅·e2e

@@ -7,6 +7,7 @@ import { Immich } from './immich.ts';
 import { urls } from './selectors.ts';
 import { loadState, logAction, saveState } from './state.ts';
 import { syncRecent } from './sync.ts';
+import { importTakeout } from './takeout.ts';
 
 const config = loadConfig();
 const state = loadState(paths.state);
@@ -101,9 +102,17 @@ const commands: Record<string, () => Promise<unknown>> = {
   login: async () => {
     const browser = await connectChrome({ chromePath: config.chromePath, cdpPort: config.cdpPort, profileDir: paths.profile });
     const page = await (browser.contexts()[0] ?? (await browser.newContext())).newPage();
-    await page.goto(urls.home(config.googleBase));
+    await page.goto(urls.home(config.googleBase), { waitUntil: 'domcontentloaded' });
     console.log('Log in to Google Photos in the Chrome window that opened, then run `status`.');
     process.exit(0);
+  },
+  takeout: async () => {
+    const root = process.argv[3];
+    if (!root) {
+      throw new Error('Usage: gphotos-sidecar takeout <unzipped Takeout folder>');
+    }
+    const summary = await importTakeout({ root, immich: requireApiKey(), state, save, log });
+    log({ action: 'takeout-done', ...summary });
   },
   sync: runSync,
   delete: runDelete,

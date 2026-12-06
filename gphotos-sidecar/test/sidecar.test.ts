@@ -8,7 +8,7 @@ import { deleteDue } from '../src/cleanup.ts';
 import { defaults, syncCutoff } from '../src/config.ts';
 import { GooglePhotos } from '../src/google.ts';
 import { Immich } from '../src/immich.ts';
-import { parseItem } from '../src/selectors.ts';
+import { parseItem, urls } from '../src/selectors.ts';
 import type { State } from '../src/state.ts';
 import { syncRecent } from '../src/sync.ts';
 import { startFakeGoogle, startFakeImmich } from './fakes.ts';
@@ -32,6 +32,14 @@ describe('parseItem', () => {
   it('ignores links that are not photos', () => {
     assert.equal(parseItem('./album/123', 'Album - Trip'), null);
     assert.equal(parseItem(null, null), null);
+  });
+});
+
+describe('urls.isLogin', () => {
+  it('detects the sign-in and logged-out landing pages', () => {
+    assert.equal(urls.isLogin('https://accounts.google.com/v3/signin/identifier?continue=x'), true);
+    assert.equal(urls.isLogin('https://www.google.com/photos/about/?hl=en'), true);
+    assert.equal(urls.isLogin('https://photos.google.com/?hl=en'), false);
   });
 });
 
@@ -229,6 +237,52 @@ describe('sidecar against fake Google Photos and Immich', () => {
       assert.equal(await t.driver.isLoggedIn(), true);
     } finally {
       await t.close();
+    }
+  });
+});
+
+describe('takeout import', () => {
+  it('uploads media with their Google ids, keeps live photo companions and reports strays', async () => {
+    const { mkdirSync, writeFileSync } = await import('node:fs');
+    const { importTakeout, scanTakeout } = await import('../src/takeout.ts');
+    const root = mkdtempSync(join(tmpdir(), 'takeout-'));
+    const album = join(root, 'Takeout', 'Google Photos', 'Photos from 2026');
+    mkdirSync(album, { recursive: true });
+    writeFileSync(join(album, 'IMG_1.JPG'), 'jpg');
+    writeFileSync(
+      join(album, 'IMG_1.JPG.supplemental-metadata.json'),
+      JSON.stringify({ title: 'IMG_1.JPG', url: 'https://photos.google.com/photo/AF1QipOne', photoTakenTime: { timestamp: '1780000000' } }),
+    );
+    writeFileSync(join(album, 'IMG_2.HEIC'), 'heic');
+    writeFileSync(join(album, 'IMG_2.MOV'), 'mov');
+    writeFileSync(
+      join(album, 'IMG_2.HEIC.json'),
+      JSON.stringify({ title: 'IMG_2.HEIC', url: 'https://photos.google.com/photo/AF1QipTwo', photoTakenTime: { timestamp: '1780000100' } }),
+    );
+    writeFileSync(join(album, 'stray.png'), 'png');
+    writeFileSync(join(album, 'metadata.json'), JSON.stringify({ title: 'Photos from 2026' }));
+
+    const scan = scanTakeout(root);
+    assert.equal(scan.entries.length, 3);
+    assert.deepEqual(scan.unmatched.map((file) => file.split('/').at(-1)), ['stray.png']);
+
+    const immich = await startFakeImmich();
+    try {
+      const state: State = { imported: {}, loginRequired: false };
+      const summary = await importTakeout({ root, immich: new Immich(immich.url, 'k'), state, save: () => {}, log: () => {} });
+      assert.deepEqual(summary, { ok: 3, failed: 0, unmatched: 1 });
+      assert.deepEqual(
+        immich.state.uploads.map(({ deviceAssetId, fileName, fileCreatedAt }) => [deviceAssetId, fileName, fileCreatedAt]).toSorted(),
+        [
+          ['AF1QipOne', 'IMG_1.JPG', new Date(1_780_000_000_000).toISOString()],
+          ['AF1QipTwo', 'IMG_2.HEIC', new Date(1_780_000_100_000).toISOString()],
+          ['AF1QipTwo', 'IMG_2.MOV', new Date(1_780_000_100_000).toISOString()],
+        ],
+      );
+      assert.deepEqual(immich.state.metadata.map(({ value }) => value.id).toSorted(), ['AF1QipOne', 'AF1QipTwo']);
+      assert.deepEqual(Object.keys(state.imported).toSorted(), ['AF1QipOne', 'AF1QipTwo']);
+    } finally {
+      immich.close();
     }
   });
 });
