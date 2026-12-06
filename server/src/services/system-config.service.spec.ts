@@ -228,6 +228,15 @@ const updatedConfig = Object.freeze<SystemConfig>({
     enabled: true,
     days: 10,
   },
+  cleanup: {
+    enabled: true,
+    cronExpression: '0 */6 * * *',
+    runLimit: 300,
+    dryRun: true,
+    excludeAlbums: true,
+    weights: { age: 0.35, burst: 0.25, size: 0.2, duplicate: 0.2 },
+  },
+
   theme: {
     customCss: '',
   },

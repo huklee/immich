@@ -27,14 +27,21 @@
 
 ## Phase 1: cleanup 데이터 모델과 점수 (server)
 
-- [ ] 테이블 `cleanup_decision`(assetId PK, keepCount, hiddenUntil, updatedAt)
-- [ ] 테이블 `cleanup_queue`(assetId PK, userId, queuedAt, status, attempts, error, updatedAt)
-- [ ] migration 생성, `ORDER` 반영
-- [ ] `CleanupRepository`: 점수 계산 쿼리(age·burst·size·dup, keep 감쇠, 제외 규칙)
-- [ ] 점수 가중치 기본값과 설정 키(`cleanup.weights`)
-- [ ] 단위 테스트: 점수 공식, keep 감쇠·숨김
-- [ ] medium 테스트: 실제 Postgres에서 제외 규칙(즐겨찾기·잠금·앨범·대기열·숨김)과 정렬
-- [ ] SQL 스냅샷(`mise //:sql`) 갱신, PR merge
+- [x] 테이블 `cleanup_decision`(assetId PK, keepCount, hiddenUntil, updatedAt) — 2026-12-06 14:05
+- [x] 테이블 `cleanup_queue`(assetId PK, queuedAt, status, attempts, error) — 2026-12-06 14:05
+  - (추가) userId 컬럼은 빼고 asset.ownerId로 조인. 성공한 항목은 행을 지움(done 상태 없음): pending / due / failed
+- [x] migration 생성, `ORDER` 반영 — 2026-12-06 14:09
+- [x] `CleanupRepository`: 점수 계산 쿼리(age·burst·size·dup, keep 감쇠, 제외 규칙), 범위, 대기열, keep — 2026-12-06 14:12
+  - (추가) burst는 사진 단위가 아니라 날짜 단위 percent_rank(가장 많이 찍은 날 = 1, 모든 날이 같으면 0)
+  - (추가) 중복의 "대표"는 그룹 전체(삭제 안 된 자산)에서 파일이 가장 큰 것
+- [x] 설정 `cleanup`(enabled, cronExpression, runLimit, dryRun, excludeAlbums, weights) 기본값 — 2026-12-06 14:08
+  - (추가) keep 숨김 90일·감쇠 0.3은 코드 상수(`KEEP_HIDE_DAYS`, `KEEP_DECAY`)
+- [x] 점수 공식·keep 감쇠·숨김 테스트 — 2026-12-06 14:12 (SQL이라 medium 테스트로 검증)
+- [x] medium 테스트 9개: 정렬, 제외 규칙(즐겨찾기·휴지통·잠금·앨범·대기열·다른 사용자), keep 숨김·감쇠·되돌리기, 커서, 중복 대표, 범위, 대기열 — 2026-12-06 14:13
+- [x] SQL 스냅샷(`mise //:sql`), OpenAPI·SDK 재생성 — 2026-12-06 14:19
+- [x] 회귀 확인: unit 2915 통과, lint 통과, medium 전체 실행 — 2026-12-06 14:17
+  - (추가) medium 8개 파일(exif·media·storage·library)은 변경 전 트리에서도 실패(46건): test-assets 서브모듈 미초기화·macOS 차이. 우리 변경과 무관
+- [ ] PR merge
 
 ## Phase 2: cleanup API (server)
 

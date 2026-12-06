@@ -1247,6 +1247,19 @@ export const OAuthTokenEndpointAuthMethodSchema = z
   .describe('OAuth token endpoint auth method')
   .meta({ id: 'OAuthTokenEndpointAuthMethod' });
 
+export enum CleanupQueueStatus {
+  Pending = 'pending',
+  Due = 'due',
+  Failed = 'failed',
+}
+
+export enum CleanupScopeType {
+  Day = 'day',
+  Month = 'month',
+  Video = 'video',
+  Duplicate = 'duplicate',
+}
+
 export enum AssetVisibility {
   Archive = 'archive',
   Timeline = 'timeline',
