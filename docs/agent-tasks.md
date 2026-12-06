@@ -165,4 +165,4 @@
   - (추가) 사이드카 21개 통과, 설정 이름 `remotePort` → `webPort`
 - [x] 배포(tmux `gphotos-sidecar` 재시작), Tailscale로 확인, 운영 문서 — 2026-12-06 18:27
   - (추가) Tailscale: 비로그인 401, 관리자 페이지·상태 JSON 200, 다른 출처 POST 403, 옛 중계 경로 404
-- [ ] PR merge
+- [x] PR #10 merge — 2026-12-06 18:27
