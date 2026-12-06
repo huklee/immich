@@ -21,11 +21,16 @@ const log = (entry: Record<string, unknown>) => {
 const withGoogle = async <T>(fn: (google: GooglePhotos) => Promise<T>) => {
   const browser = await connectChrome({ chromePath: config.chromePath, cdpPort: config.cdpPort, profileDir: paths.profile });
   const context = browser.contexts()[0] ?? (await browser.newContext());
-  const page = await context.newPage();
+  // Reuse the open Google Photos tab: Chrome throttles background tabs until they barely load.
+  const existing = context.pages().find((page) => page.url().startsWith(config.googleBase));
+  const page = existing ?? (await context.newPage());
   try {
+    await page.bringToFront();
     return await fn(new GooglePhotos(page, config.googleBase, config.actionDelayMs));
   } finally {
-    await page.close();
+    if (!existing) {
+      await page.close();
+    }
     await browser.close();
   }
 };

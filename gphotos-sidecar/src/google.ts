@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from 'playwright-core';
 import { parseItem, selectors, shortcuts, urls, type TimelineItem } from './selectors.ts';
@@ -24,10 +24,30 @@ export class GooglePhotos {
   }
 
   private async open(url: string) {
-    await this.page.goto(url, { waitUntil: 'domcontentloaded' });
+    await this.page.goto(url, { waitUntil: 'commit', timeout: 60_000 });
     if (urls.isLogin(this.page.url())) {
       throw new LoginRequiredError();
     }
+    await this.page.waitForLoadState('domcontentloaded', { timeout: 15_000 }).catch(() => {});
+  }
+
+  private async showPhoto(id: string, maxHops = 10) {
+    if (this.page.url().includes('/photo/')) {
+      for (let hop = 0; hop < maxHops; hop++) {
+        const before = this.page.url();
+        await this.page.keyboard.press('ArrowRight');
+        const moved = await this.page
+          .waitForURL((url) => url.href !== before && url.pathname.includes('/photo/'), { timeout: 5000 })
+          .then(() => true, () => false);
+        if (!moved) {
+          break;
+        }
+        if (this.page.url().includes(`/photo/${id}`)) {
+          return;
+        }
+      }
+    }
+    await this.open(urls.photo(this.base, id));
   }
 
   async isLoggedIn() {
@@ -44,7 +64,9 @@ export class GooglePhotos {
 
   async listSince(cutoff: Date, maxStaleScrolls = 8): Promise<TimelineItem[]> {
     await this.open(urls.home(this.base));
-    await this.page.waitForSelector(selectors.timelineItem, { timeout: 30_000 });
+    await this.page.waitForSelector(selectors.timelineItem, { state: 'attached', timeout: 60_000 });
+    const { width, height } = await this.page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    await this.page.mouse.move(width / 2, height / 2);
     const seen = new Map<string, TimelineItem>();
     let stale = 0;
     while (stale < maxStaleScrolls) {
@@ -74,19 +96,36 @@ export class GooglePhotos {
     return [...seen.values()].toSorted((a, b) => b.takenAt.getTime() - a.takenAt.getTime());
   }
 
-  async download(id: string, dir: string): Promise<string[]> {
-    await this.open(urls.photo(this.base, id));
+  async download(id: string, dir: string, fresh = false): Promise<string[]> {
+    await (fresh ? this.open(urls.photo(this.base, id)) : this.showPhoto(id));
     if (await this.page.locator(selectors.missing).count()) {
       throw new Error(`Google item ${id} not found`);
     }
     await sleep(this.delayMs);
-    const [download] = await Promise.all([
-      this.page.waitForEvent('download', { timeout: 120_000 }),
-      this.page.keyboard.press(shortcuts.download),
-    ]);
     const target = mkdtempSync(join(dir, `${id}-`));
-    const file = join(target, download.suggestedFilename());
-    await download.saveAs(file);
+    // Playwright's own download capture loses files on a Chrome it did not launch; let Chrome write to `target` directly.
+    const cdp = await this.page.context().browser()!.newBrowserCDPSession();
+    let file: string;
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      await cdp.send('Browser.setDownloadBehavior', { behavior: 'allowAndName', downloadPath: target, eventsEnabled: true });
+      let name = '';
+      const finished = new Promise<{ guid: string; state: string }>((resolve) => {
+        timer = setTimeout(() => resolve({ guid: '', state: 'timed out' }), 120_000);
+        cdp.on('Browser.downloadWillBegin', (event) => (name = event.suggestedFilename));
+        cdp.on('Browser.downloadProgress', (event) => event.state !== 'inProgress' && resolve(event));
+      });
+      await this.page.keyboard.press(shortcuts.download);
+      const result = await finished;
+      if (result.state !== 'completed') {
+        throw new Error(`Download of ${id} ${result.state}`);
+      }
+      renameSync(join(target, result.guid), join(target, name));
+      file = join(target, name);
+    } finally {
+      clearTimeout(timer);
+      await cdp.detach();
+    }
     if (!file.toLowerCase().endsWith('.zip')) {
       return [file];
     }
