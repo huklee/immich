@@ -168,3 +168,82 @@ test('one by one splits a group into single cards and back', async ({ api, route
   await page.getByRole('button', { name: 'cleanup_show_groups' }).click();
   await expect.element(page.getByTestId('cleanup-card')).toHaveAccessibleName(`${ids.b}.jpg`);
 });
+
+const pointer = (target: EventTarget, type: string, x: number) =>
+  target.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, clientX: x, clientY: 300, pointerId: 1 }));
+
+const swipeLeft = (card: Element) => {
+  pointer(card, 'pointerdown', 300);
+  pointer(globalThis, 'pointermove', 100);
+  pointer(globalThis, 'pointerup', 100);
+};
+
+const zoomImage = () => page.getByTestId('cleanup-zoom-image');
+
+test('zooms a photo with keys and buttons and loads the original while zoomed', async ({
+  api,
+  router,
+  render,
+  settle,
+}) => {
+  api.on({ getCleanupDeck: () => ({ json: { cards: [single(ids.a), single(ids.b)], nextCursor: null } }) });
+  await router.goto(Route.cleanup({ type: 'day', value: '2020-01-01' }));
+  await render(Page, load);
+  await settle();
+
+  await expect.element(zoomImage()).toHaveAttribute('src', expect.stringContaining('size=preview'));
+  await expect.element(page.getByRole('button', { name: 'zoom_out' })).toBeDisabled();
+
+  await userEvent.keyboard('+');
+  await expect.element(zoomImage()).toHaveStyle({ transform: 'matrix(1.5, 0, 0, 1.5, 0, 0)' });
+  await expect.element(zoomImage()).toHaveAttribute('src', expect.stringContaining('/original'));
+
+  await page.getByRole('button', { name: 'zoom_in' }).click();
+  await expect.element(zoomImage()).toHaveStyle({ transform: 'matrix(2.25, 0, 0, 2.25, 0, 0)' });
+  await page.getByRole('button', { name: 'zoom_out' }).click();
+  await userEvent.keyboard('0');
+  await expect.element(zoomImage()).toHaveStyle({ transform: 'matrix(1, 0, 0, 1, 0, 0)' });
+  await expect.element(zoomImage()).toHaveAttribute('src', expect.stringContaining('size=preview'));
+
+  await userEvent.keyboard('+');
+  await userEvent.keyboard('{ArrowUp}');
+  await expect.element(page.getByTestId('cleanup-card')).toHaveAccessibleName(`${ids.b}.jpg`);
+  await expect.element(zoomImage()).toHaveStyle({ transform: 'matrix(1, 0, 0, 1, 0, 0)' });
+});
+
+test('dragging pans a zoomed photo instead of swiping, and double-tap toggles zoom', async ({
+  api,
+  router,
+  render,
+  settle,
+}) => {
+  api.on({ getCleanupDeck: () => ({ json: { cards: [single(ids.a), single(ids.b)], nextCursor: null } }) });
+  await router.goto(Route.cleanup({ type: 'day', value: '2020-01-01' }));
+  await render(Page, load);
+  await settle();
+  const card = page.getByTestId('cleanup-card').element();
+
+  pointer(card, 'pointerdown', 300);
+  pointer(globalThis, 'pointerup', 300);
+  pointer(card, 'pointerdown', 300);
+  pointer(globalThis, 'pointerup', 300);
+  await expect.element(zoomImage()).toHaveStyle({ transform: 'matrix(2.5, 0, 0, 2.5, 0, 0)' });
+
+  swipeLeft(card);
+  await settle();
+  expect(api.enqueueCleanupAssets).not.toHaveBeenCalled();
+  await expect.element(page.getByTestId('cleanup-card')).toHaveAccessibleName(`${ids.a}.jpg`);
+  const transform = getComputedStyle(zoomImage().element()).transform;
+  expect(transform).not.toBe('matrix(2.5, 0, 0, 2.5, 0, 0)');
+
+  pointer(card, 'pointerdown', 300);
+  pointer(globalThis, 'pointerup', 300);
+  pointer(card, 'pointerdown', 300);
+  pointer(globalThis, 'pointerup', 300);
+  await expect.element(zoomImage()).toHaveStyle({ transform: 'matrix(1, 0, 0, 1, 0, 0)' });
+
+  swipeLeft(card);
+  await settle();
+  expect(api.enqueueCleanupAssets).toHaveBeenCalledWith({ body: { ids: [ids.a] } });
+  await expect.element(page.getByTestId('cleanup-card')).toHaveAccessibleName(`${ids.b}.jpg`);
+});

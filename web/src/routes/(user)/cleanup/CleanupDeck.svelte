@@ -25,6 +25,8 @@
     mdiCheck,
     mdiChevronDoubleUp,
     mdiDeleteOutline,
+    mdiMagnifyMinusOutline,
+    mdiMagnifyPlusOutline,
     mdiTrayFull,
     mdiUndo,
     mdiViewDayOutline,
@@ -32,6 +34,7 @@
   } from '@mdi/js';
   import { DateTime } from 'luxon';
   import { locale, t } from 'svelte-i18n';
+  import { SvelteMap } from 'svelte/reactivity';
   import { goto } from '$app/navigation';
 
   type Action = 'keep' | 'delete' | 'skip';
@@ -45,6 +48,10 @@
 
   const SWIPE_DISTANCE = 100;
   const PREFETCH_REMAINING = 5;
+  const MAX_ZOOM = 5;
+  const ZOOM_STEP = 1.5;
+  const DOUBLE_TAP_MS = 300;
+  const WEB_IMAGE = /\.(jpe?g|png|webp|gif|avif)$/i;
 
   let cards = $state<CleanupCardDto[]>([]);
   let cursor: string | undefined;
@@ -54,10 +61,52 @@
   let oneByOne = $state(false);
   let history = $state<{ action: Action; ids: string[] }[]>([]);
   let keepChoice = $state<Record<string, string>>({});
-  let drag = $state({ active: false, startX: 0, startY: 0, x: 0, y: 0 });
+  let drag = $state({ active: false, pan: false, startX: 0, startY: 0, x: 0, y: 0 });
+  let zoom = $state({ scale: 1, x: 0, y: 0 });
+  let viewport = $state<HTMLElement>();
+  const pointers = new SvelteMap<number, { x: number; y: number }>();
+  let pinch: { distance: number; scale: number } | undefined;
+  let lastTap = 0;
+  let pressedAt = { x: 0, y: 0 };
 
   const current = $derived(cards[index]);
   const isGroup = $derived(!!current && current.assets.length > 1);
+  const canZoom = $derived(!!current && !isGroup && current.assets[0].type === AssetTypeEnum.Image);
+
+  const clampPan = (value: number, size: number, scale: number) => {
+    const limit = ((scale - 1) * size) / 2;
+    return Math.min(Math.max(value, -limit), limit);
+  };
+
+  const setZoom = (scale: number, x = zoom.x, y = zoom.y) => {
+    const next = Math.min(Math.max(scale, 1), MAX_ZOOM);
+    const { width, height } = viewport?.getBoundingClientRect() ?? { width: 0, height: 0 };
+    zoom =
+      next === 1
+        ? { scale: 1, x: 0, y: 0 }
+        : { scale: next, x: clampPan(x, width, next), y: clampPan(y, height, next) };
+  };
+
+  const resetZoom = () => setZoom(1);
+
+  const onWheel = (event: WheelEvent) => {
+    if (!canZoom) {
+      return;
+    }
+    event.preventDefault();
+    setZoom(zoom.scale * Math.exp(-event.deltaY * 0.002));
+  };
+
+  $effect(() => {
+    const element = viewport;
+    element?.addEventListener('wheel', onWheel, { passive: false });
+    return () => element?.removeEventListener('wheel', onWheel);
+  });
+
+  const distance = () => {
+    const [a, b] = [...pointers.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  };
 
   const expand = (list: CleanupCardDto[]) =>
     list.flatMap((card) => card.assets.map((asset) => ({ duplicateId: null, keepAssetId: null, assets: [asset] })));
@@ -124,6 +173,7 @@
 
     history.push({ action, ids });
     index++;
+    resetZoom();
   };
 
   const undo = () => {
@@ -137,6 +187,7 @@
       void executeMutation(unkeepCleanupMutation, [{ bulkIdsDto: { ids: last.ids } }]);
     }
     index--;
+    resetZoom();
   };
 
   const toggleOneByOne = () => {
@@ -157,26 +208,73 @@
     await goto(Route.cleanup());
   };
 
+  const idle = { active: false, pan: false, startX: 0, startY: 0, x: 0, y: 0 };
+
   const onPointerDown = (event: PointerEvent) => {
     if (event.button !== 0) {
       return;
     }
-    drag = { active: true, startX: event.clientX, startY: event.clientY, x: 0, y: 0 };
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    pressedAt = { x: event.clientX, y: event.clientY };
+    if (canZoom && pointers.size === 2) {
+      pinch = { distance: distance(), scale: zoom.scale };
+      drag = { ...idle };
+      return;
+    }
+    const pan = zoom.scale > 1;
+    drag = {
+      active: true,
+      pan,
+      startX: event.clientX - (pan ? zoom.x : 0),
+      startY: event.clientY - (pan ? zoom.y : 0),
+      x: 0,
+      y: 0,
+    };
   };
 
   const onPointerMove = (event: PointerEvent) => {
-    if (drag.active) {
+    if (pointers.has(event.pointerId)) {
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    }
+    if (pinch && pointers.size === 2) {
+      setZoom((pinch.scale * distance()) / pinch.distance);
+      return;
+    }
+    if (drag.pan) {
+      setZoom(zoom.scale, event.clientX - drag.startX, event.clientY - drag.startY);
+    } else if (drag.active) {
       drag.x = event.clientX - drag.startX;
       drag.y = event.clientY - drag.startY;
     }
   };
 
-  const onPointerUp = () => {
+  const onPointerUp = (event: PointerEvent) => {
+    pointers.delete(event.pointerId);
+    if (pinch) {
+      if (pointers.size < 2) {
+        pinch = undefined;
+      }
+      return;
+    }
     if (!drag.active) {
       return;
     }
-    const { x, y } = drag;
-    drag = { active: false, startX: 0, startY: 0, x: 0, y: 0 };
+    const { x, y, pan } = drag;
+    drag = { ...idle };
+    const tapped = Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y) < 10;
+    if (canZoom && tapped) {
+      const now = event.timeStamp;
+      if (now - lastTap < DOUBLE_TAP_MS) {
+        setZoom(zoom.scale > 1 ? 1 : 2.5);
+        lastTap = 0;
+      } else {
+        lastTap = now;
+      }
+      return;
+    }
+    if (pan) {
+      return;
+    }
     if (x <= -SWIPE_DISTANCE) {
       act('delete');
     } else if (x >= SWIPE_DISTANCE) {
@@ -197,6 +295,18 @@
       return;
     }
     if (event.metaKey || event.ctrlKey || event.altKey) {
+      return;
+    }
+    const zoomKeys: Record<string, number> = {
+      '+': zoom.scale * ZOOM_STEP,
+      '=': zoom.scale * ZOOM_STEP,
+      '-': zoom.scale / ZOOM_STEP,
+      '0': 1,
+    };
+    const zoomTo = zoomKeys[event.key] as number | undefined;
+    if (canZoom && zoomTo !== undefined) {
+      event.preventDefault();
+      setZoom(zoomTo);
       return;
     }
     const actions: Record<string, Action> = { ArrowLeft: 'delete', ArrowRight: 'keep', ArrowUp: 'skip' };
@@ -325,8 +435,52 @@
           </div>
         {:else}
           {const asset = $derived(current.assets[0])}
-          <div class="flex min-h-0 flex-1 items-center justify-center bg-black">
-            {@render media(asset, 'max-h-full max-w-full object-contain')}
+          <div
+            class="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black"
+            bind:this={viewport}
+          >
+            {#if canZoom}
+              <img
+                src={getAssetMediaUrl({
+                  id: asset.id,
+                  size:
+                    zoom.scale > 1
+                      ? WEB_IMAGE.test(asset.originalFileName)
+                        ? 'original'
+                        : AssetMediaSize.Fullsize
+                      : AssetMediaSize.Preview,
+                })}
+                alt={asset.originalFileName}
+                class="max-h-full max-w-full object-contain"
+                style:transform="translate({zoom.x}px, {zoom.y}px) scale({zoom.scale})"
+                draggable="false"
+                data-testid="cleanup-zoom-image"
+              />
+              <div class="absolute right-2 bottom-2 flex gap-1">
+                <IconButton
+                  icon={mdiMagnifyMinusOutline}
+                  aria-label={$t('zoom_out')}
+                  shape="round"
+                  size="small"
+                  color="secondary"
+                  disabled={zoom.scale === 1}
+                  onpointerdown={(event: PointerEvent) => event.stopPropagation()}
+                  onclick={() => setZoom(zoom.scale / ZOOM_STEP)}
+                />
+                <IconButton
+                  icon={mdiMagnifyPlusOutline}
+                  aria-label={$t('zoom_in')}
+                  shape="round"
+                  size="small"
+                  color="secondary"
+                  disabled={zoom.scale === MAX_ZOOM}
+                  onpointerdown={(event: PointerEvent) => event.stopPropagation()}
+                  onclick={() => setZoom(zoom.scale * ZOOM_STEP)}
+                />
+              </div>
+            {:else}
+              {@render media(asset, 'max-h-full max-w-full object-contain')}
+            {/if}
           </div>
           <div class="flex flex-col gap-1 border-t border-gray-300 p-3 dark:border-immich-dark-gray">
             <Text fontWeight="semi-bold" class="truncate">{formatDate(asset)}</Text>
