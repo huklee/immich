@@ -12,7 +12,7 @@ export type CleanupWeights = { age: number; burst: number; size: number; duplica
 
 export type CleanupOptions = { userId: string; weights: CleanupWeights; excludeAlbums: boolean };
 
-export type CleanupScopeFilter = { type: CleanupScopeType; value?: string };
+export type CleanupScopeFilter = { type: CleanupScopeType; value?: string; assetIds?: string[] };
 
 export type CleanupCursor = { score: number; id: string };
 
@@ -106,7 +106,10 @@ const scored = (options: CleanupOptions) => {
   `;
 };
 
-const scopeWhere = ({ type, value }: CleanupScopeFilter) => {
+const scopeWhere = ({ type, value, assetIds }: CleanupScopeFilter) => {
+  if (assetIds) {
+    return sql`"id" = any(${assetIds}::uuid[])`;
+  }
   switch (type) {
     case CleanupScopeType.Day: {
       return sql`("localDateTime")::date = ${value}::date`;

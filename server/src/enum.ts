@@ -1334,6 +1334,7 @@ export enum ApiTag {
   Tags = 'Tags',
   Timeline = 'Timeline',
   Trash = 'Trash',
+  Cleanup = 'Cleanup',
   UsersAdmin = 'Users (admin)',
   Users = 'Users',
   Views = 'Views',

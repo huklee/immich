@@ -22,8 +22,9 @@
   - (추가) server 빌드 전에 `pnpm --filter @immich/plugin-sdk build`, `mise //:sdk:build` 필요
 - [x] docs/PRD.md 이동, docs/agent-tasks.md 작성 — 2026-12-06 13:40
   - (추가) 저장소에 이미 Docusaurus `docs/`가 있어 그 최상위에 둠(사이트에는 게시되지 않음)
-- [ ] git 작성자 noreply 설정, PR #1 merge
-  - (추가) 다른 곳에서 Intel Homebrew → `/opt/homebrew` 이전이 진행 중이라 gh 일시 부재
+- [x] git 작성자 noreply 설정, PR #1 merge — 2026-12-06 14:21
+  - (추가) 다른 곳에서 Intel Homebrew → `/opt/homebrew` 이전이 진행 중이라 gh가 사라짐 → gh arm64 바이너리를 `~/.local/bin`에 설치
+  - (추가) 포크에는 CI가 돌지 않음(체크 없음) → 로컬 테스트 결과로 merge 판단
 
 ## Phase 1: cleanup 데이터 모델과 점수 (server)
 
@@ -41,16 +42,18 @@
 - [x] SQL 스냅샷(`mise //:sql`), OpenAPI·SDK 재생성 — 2026-12-06 14:19
 - [x] 회귀 확인: unit 2915 통과, lint 통과, medium 전체 실행 — 2026-12-06 14:17
   - (추가) medium 8개 파일(exif·media·storage·library)은 변경 전 트리에서도 실패(46건): test-assets 서브모듈 미초기화·macOS 차이. 우리 변경과 무관
-- [ ] PR merge
+- [x] PR #2 merge — 2026-12-06 14:22
 
 ## Phase 2: cleanup API (server)
 
-- [ ] `GET /cleanup/scopes`: 유형별 1위(폭주한 날·오래된 달·대용량 영상·중복)
-- [ ] `GET /cleanup/deck`: 범위 안 점수순 카드, 커서, 중복은 그룹 단위
-- [ ] `POST /cleanup/decisions`: keep / delete / skip / undo
-- [ ] `GET /cleanup/queue`, `DELETE /cleanup/queue` (취소)
-- [ ] 권한(`requireAccess`), 컨트롤러 테스트, 서비스 테스트
-- [ ] `mise //:open-api`로 SDK 재생성, PR merge
+- [x] `GET /cleanup/scopes`: 유형별 1위(폭주한 날·오래된 달·영상·중복) — 2026-12-06 14:30
+- [x] `GET /cleanup/deck`: 범위 안 점수순 카드, 커서(`점수_ID`), 중복은 그룹 카드(대표 제안) — 2026-12-06 14:30
+- [x] keep / undo keep: `PUT·DELETE /cleanup/keep` — 2026-12-06 14:30
+  - (추가) 건너뛰기는 서버 기록 없음: 커서가 지나가므로 같은 세션에서 다시 안 나옴
+- [x] `GET /cleanup/queue`(다음 실행 시각·dryRun 포함), `PUT·DELETE /cleanup/queue`(대기열 추가·취소) — 2026-12-06 14:30
+- [x] 권한(`requireAccess`: keep은 asset.update, 대기열은 asset.delete), 컨트롤러 테스트 11개, 서비스 테스트 11개 — 2026-12-06 14:36
+- [x] `mise //:open-api`로 SDK 재생성, lint 통과, unit 2937 통과 — 2026-12-06 14:40
+- [ ] PR merge
 
 ## Phase 3: 대기열 실행 (server)
 

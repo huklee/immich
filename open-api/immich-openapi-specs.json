@@ -6498,6 +6498,387 @@
         "x-immich-state": "Stable"
       }
     },
+    "/cleanup/deck": {
+      "get": {
+        "description": "Return the next cleanup cards of a scope, highest priority first.",
+        "operationId": "getCleanupDeck",
+        "parameters": [
+          {
+            "description": "Cursor returned by the previous page",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Number of cards to return",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CleanupScopeType"
+            }
+          },
+          {
+            "description": "Day or month (YYYY-MM-DD), required for day and month scopes",
+            "in": "query",
+            "name": "value",
+            "required": false,
+            "schema": {
+              "format": "date",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CleanupDeckResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Get cleanup deck",
+        "tags": [
+          "Cleanup"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v4"
+          },
+          {
+            "state": "Beta",
+            "version": "v4"
+          }
+        ],
+        "x-immich-permission": "asset.read",
+        "x-immich-state": "Beta"
+      }
+    },
+    "/cleanup/keep": {
+      "delete": {
+        "description": "Undo the last keep of assets.",
+        "operationId": "unkeepCleanupAssets",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkIdsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Undo keep",
+        "tags": [
+          "Cleanup"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v4"
+          },
+          {
+            "state": "Beta",
+            "version": "v4"
+          }
+        ],
+        "x-immich-permission": "asset.update",
+        "x-immich-state": "Beta"
+      },
+      "put": {
+        "description": "Hide assets from cleanup for 90 days and lower their priority afterwards.",
+        "operationId": "keepCleanupAssets",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkIdsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Keep assets",
+        "tags": [
+          "Cleanup"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v4"
+          },
+          {
+            "state": "Beta",
+            "version": "v4"
+          }
+        ],
+        "x-immich-permission": "asset.update",
+        "x-immich-state": "Beta"
+      }
+    },
+    "/cleanup/queue": {
+      "delete": {
+        "description": "Cancel the deletion of queued assets.",
+        "operationId": "dequeueCleanupAssets",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkIdsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Remove assets from the cleanup queue",
+        "tags": [
+          "Cleanup"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v4"
+          },
+          {
+            "state": "Beta",
+            "version": "v4"
+          }
+        ],
+        "x-immich-permission": "asset.delete",
+        "x-immich-state": "Beta"
+      },
+      "get": {
+        "description": "Return the assets waiting to be deleted by the next cleanup run.",
+        "operationId": "getCleanupQueue",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/CleanupQueueStatus"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CleanupQueueResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Get cleanup queue",
+        "tags": [
+          "Cleanup"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v4"
+          },
+          {
+            "state": "Beta",
+            "version": "v4"
+          }
+        ],
+        "x-immich-permission": "asset.read",
+        "x-immich-state": "Beta"
+      },
+      "put": {
+        "description": "Add assets to the cleanup queue. They are deleted by the next scheduled run.",
+        "operationId": "enqueueCleanupAssets",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkIdsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Queue assets for deletion",
+        "tags": [
+          "Cleanup"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v4"
+          },
+          {
+            "state": "Beta",
+            "version": "v4"
+          }
+        ],
+        "x-immich-permission": "asset.delete",
+        "x-immich-state": "Beta"
+      }
+    },
+    "/cleanup/scopes": {
+      "get": {
+        "description": "Return the top cleanup candidate of each scope type: busiest day, oldest month, videos and duplicates.",
+        "operationId": "getCleanupScopes",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CleanupScopeResponseDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Get cleanup scopes",
+        "tags": [
+          "Cleanup"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v4"
+          },
+          {
+            "state": "Beta",
+            "version": "v4"
+          }
+        ],
+        "x-immich-permission": "asset.read",
+        "x-immich-state": "Beta"
+      }
+    },
     "/cluster-groups/requests": {
       "get": {
         "description": "Retrieve the pending requests for the current user to join a cluster group.",
@@ -19284,6 +19665,10 @@
       "name": "Timeline"
     },
     {
+      "description": "Endpoints for the swipe cleanup: prioritized cleanup candidates, keep decisions and the scheduled deletion queue.",
+      "name": "Cleanup"
+    },
+    {
       "description": "Endpoints for managing the trash can, which includes assets that have been discarded. Items in the trash are automatically deleted after a configured amount of time.",
       "name": "Trash"
     },
@@ -23022,6 +23407,309 @@
           "password"
         ],
         "type": "object"
+      },
+      "CleanupAssetDto": {
+        "properties": {
+          "age": {
+            "description": "Age factor (0-1)",
+            "format": "double",
+            "type": "number"
+          },
+          "burst": {
+            "description": "Same-day volume factor (0-1)",
+            "format": "double",
+            "type": "number"
+          },
+          "dayCount": {
+            "description": "Number of candidate assets captured on the same day",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "duplicate": {
+            "description": "1 when a better copy of this asset exists",
+            "format": "double",
+            "type": "number"
+          },
+          "duplicateId": {
+            "description": "Duplicate group ID",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "duration": {
+            "description": "Video duration",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fileSize": {
+            "description": "File size in bytes",
+            "format": "double",
+            "type": "number"
+          },
+          "id": {
+            "description": "Asset ID",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          },
+          "keepCount": {
+            "description": "How many times the asset was kept",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "localDateTime": {
+            "description": "Local capture time",
+            "example": "2024-01-01T00:00:00.000Z",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "originalFileName": {
+            "description": "Original file name",
+            "type": "string"
+          },
+          "score": {
+            "description": "Cleanup priority",
+            "format": "double",
+            "type": "number"
+          },
+          "size": {
+            "description": "File size factor (0-1)",
+            "format": "double",
+            "type": "number"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AssetTypeEnum"
+          }
+        },
+        "required": [
+          "age",
+          "burst",
+          "dayCount",
+          "duplicate",
+          "duplicateId",
+          "duration",
+          "fileSize",
+          "id",
+          "keepCount",
+          "localDateTime",
+          "originalFileName",
+          "score",
+          "size",
+          "type"
+        ],
+        "type": "object"
+      },
+      "CleanupCardDto": {
+        "properties": {
+          "assets": {
+            "description": "Assets on the card, best first",
+            "items": {
+              "$ref": "#/components/schemas/CleanupAssetDto"
+            },
+            "type": "array"
+          },
+          "duplicateId": {
+            "description": "Duplicate group ID for group cards",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "keepAssetId": {
+            "description": "Suggested asset to keep in a group card",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "assets",
+          "duplicateId",
+          "keepAssetId"
+        ],
+        "type": "object"
+      },
+      "CleanupDeckResponseDto": {
+        "properties": {
+          "cards": {
+            "description": "Cards ordered by cleanup priority",
+            "items": {
+              "$ref": "#/components/schemas/CleanupCardDto"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "description": "Cursor for the next page, null when the scope is exhausted",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "cards",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
+      "CleanupQueueItemDto": {
+        "properties": {
+          "assetId": {
+            "description": "Asset ID",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          },
+          "attempts": {
+            "description": "Failed delete attempts",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "error": {
+            "description": "Last error",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fileSize": {
+            "description": "File size in bytes",
+            "format": "double",
+            "type": "number"
+          },
+          "localDateTime": {
+            "description": "Local capture time",
+            "example": "2024-01-01T00:00:00.000Z",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "originalFileName": {
+            "description": "Original file name",
+            "type": "string"
+          },
+          "queuedAt": {
+            "description": "When the asset was queued",
+            "example": "2024-01-01T00:00:00.000Z",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CleanupQueueStatus"
+          },
+          "type": {
+            "$ref": "#/components/schemas/AssetTypeEnum"
+          }
+        },
+        "required": [
+          "assetId",
+          "attempts",
+          "error",
+          "fileSize",
+          "localDateTime",
+          "originalFileName",
+          "queuedAt",
+          "status",
+          "type"
+        ],
+        "type": "object"
+      },
+      "CleanupQueueResponseDto": {
+        "properties": {
+          "dryRun": {
+            "description": "Runs only log what they would delete",
+            "type": "boolean"
+          },
+          "items": {
+            "description": "Queued assets, oldest first",
+            "items": {
+              "$ref": "#/components/schemas/CleanupQueueItemDto"
+            },
+            "type": "array"
+          },
+          "nextRunAt": {
+            "description": "Next scheduled run, null when disabled",
+            "example": "2024-01-01T00:00:00.000Z",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "dryRun",
+          "items",
+          "nextRunAt"
+        ],
+        "type": "object"
+      },
+      "CleanupQueueStatus": {
+        "description": "Cleanup queue status",
+        "enum": [
+          "pending",
+          "due",
+          "failed"
+        ],
+        "type": "string"
+      },
+      "CleanupScopeResponseDto": {
+        "properties": {
+          "bytes": {
+            "description": "Total size of the assets in bytes",
+            "format": "double",
+            "type": "number"
+          },
+          "count": {
+            "description": "Number of assets, or duplicate groups for the duplicate scope",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "type": {
+            "$ref": "#/components/schemas/CleanupScopeType"
+          },
+          "value": {
+            "description": "Day or month start (YYYY-MM-DD) for day and month scopes",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bytes",
+          "count",
+          "type",
+          "value"
+        ],
+        "type": "object"
+      },
+      "CleanupScopeType": {
+        "description": "Cleanup scope type",
+        "enum": [
+          "day",
+          "month",
+          "video",
+          "duplicate"
+        ],
+        "type": "string"
       },
       "ClusterGroupRequestCreateDto": {
         "properties": {
