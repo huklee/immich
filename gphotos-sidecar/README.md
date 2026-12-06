@@ -31,6 +31,7 @@ node src/main.ts status   # login state, imported count, last runs
 node src/main.ts sync     # import new items in the sync window
 node src/main.ts delete   # delete Immich's "due" queue items in Google Photos, report results
 node src/main.ts daemon   # sync daily + delete when items are due
+node src/main.ts takeout <dir>  # import an unzipped Google Takeout (Google Photos) folder
 ```
 
 - Imported items are uploaded with `deviceId=gphotos-sidecar`; the Google item id is stored in the

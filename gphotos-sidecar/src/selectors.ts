@@ -12,7 +12,7 @@ export const shortcuts = {
 export const urls = {
   home: (base: string) => `${base}/?hl=en`,
   photo: (base: string, id: string) => `${base}/photo/${id}?hl=en`,
-  isLogin: (url: string) => /accounts\.google\.com|\/signin|ServiceLogin/.test(url),
+  isLogin: (url: string) => /accounts\.google\.com|\/signin|ServiceLogin|\/photos\/about/.test(url),
 };
 
 const ID = /\/photo\/([\w-]+)/;
