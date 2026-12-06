@@ -48,7 +48,8 @@ addEventListener('wheel', (e) => { if (more && e.clientX > 0 && e.clientY > 0) {
         res.end('<p>Photo not found</p>');
         return;
       }
-      res.end(`<html><body><img alt="${item.id}">
+      res.end(`<html><body><img alt="${item.id}"><video id="clip"></video>
+<script>clip.muted = false; clip.dispatchEvent(new Event('play')); document.title = clip.muted ? 'muted' : 'loud';</script>
 <div id="dialog" hidden><button onclick="fetch('/delete/${item.id}',{method:'POST'}).then(()=>location.href='/')">Move to trash</button></div>
 <script>
 document.addEventListener('keydown', (e) => {

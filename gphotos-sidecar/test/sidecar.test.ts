@@ -87,6 +87,7 @@ describe('sidecar against fake Google Photos and Immich', () => {
       immich,
       state,
       log,
+      page,
       driver: new GooglePhotos(page, google.url, 0),
       client: new Immich(immich.url, 'test-key'),
       close: async () => {
@@ -160,6 +161,22 @@ describe('sidecar against fake Google Photos and Immich', () => {
       assert.deepEqual(summary, { found: 3, pending: 0, ok: 2, failed: 0, stopped: false });
       assert.deepEqual(t.google.state.downloads, ['new1', 'old3']);
       assert.deepEqual(t.google.state.photoLoads, ['direct', 'arrow', 'arrow']);
+    } finally {
+      await t.close();
+    }
+  });
+
+  it('mutes videos on every Google Photos page it opens, including reloads', async () => {
+    const t = await setup();
+    try {
+      const dir = mkdtempSync(join(tmpdir(), 'sidecar-'));
+      await t.driver.download('new1', dir);
+      assert.equal(await t.page.title(), 'muted');
+      await t.driver.download('live2', dir);
+      assert.deepEqual(t.google.state.photoLoads, ['direct', 'arrow']);
+      assert.equal(await t.page.title(), 'muted', 'a fully reloaded page is muted too');
+      await t.driver.download('old3', dir, true);
+      assert.equal(await t.page.title(), 'muted');
     } finally {
       await t.close();
     }
