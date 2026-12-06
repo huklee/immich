@@ -801,7 +801,7 @@
   "cleanup_show_groups": "As groups",
   "cleanup_step3_description": "Scan for backed up assets matching your date and keep settings.",
   "cleanup_step4_summary": "{count} assets (created before {date}) to remove from your local device. Photos will remain accessible from the Immich app.",
-  "cleanup_swipe_hint": "Swipe left to delete, right to keep, up to skip",
+  "cleanup_swipe_hint": "Swipe left to delete, right to keep, up to skip. Double-tap, pinch or +/- to zoom",
   "cleanup_tap_to_keep": "Tap the copy to keep",
   "cleanup_trash_hint": "To fully reclaim storage space, open the system gallery app and empty the trash",
   "clear": "Clear",
@@ -2504,5 +2504,7 @@
   "you": "You",
   "you_dont_have_any_shared_links": "You don't have any shared links",
   "your_wifi_name": "Your Wi-Fi name",
-  "zoom_image": "Zoom Image"
+  "zoom_image": "Zoom Image",
+  "zoom_in": "Zoom in",
+  "zoom_out": "Zoom out"
 }
