@@ -82,15 +82,18 @@
   - (추가) 웹 전체 ESLint가 이 Mac에서 27분 넘게 걸려 중단 → 변경 파일만 lint
 - [x] 실서버(빌드한 웹을 개발 서버가 서빙)에서 브라우저 확인: 시작 화면(데스크톱), 덱(폰 400px), 실제 포인터 스와이프·Backspace 되돌리기·← 키, 대기열 화면 — 2026-12-06 15:15
 - [x] 전체 web unit 1109 통과, svelte-check·tsc 통과 — 2026-12-06 15:08
-- [ ] PR merge
+- [x] PR #5 merge — 2026-12-06 15:17
 
 ## Phase 5: 사이드카 기반 (gphotos-sidecar)
 
-- [ ] 패키지 `gphotos-sidecar/`(Node, Playwright, @immich/sdk)
-- [ ] 전용 Chrome 프로필 실행 + CDP 연결, 로그인 상태 확인
-- [ ] 설정 파일(Immich URL·API 키, 동기화 시작일 기본 최근 1년, 상한), 상태 파일
-- [ ] Google 페이지 셀렉터를 한 파일로 모음, 모의 페이지 fixture
-- [ ] 단위 테스트, PR merge
+- [x] 패키지 `gphotos-sidecar/`(Node 26 타입 스트리핑으로 .ts 직접 실행, 의존성은 playwright-core 하나, Immich API는 fetch로 직접 호출) — 2026-12-06 15:00
+- [x] 전용 Chrome 프로필 실행 + CDP(`127.0.0.1:9333`) 연결, 로그인 상태 확인(`login`, `status`) — 2026-12-06 15:00
+  - (추가) 9222는 chrome-devtools MCP가 쓸 수 있어 9333 사용
+- [x] 설정 파일(Immich URL·API 키, 동기화 시작일 기본 최근 365일, 1회 상한 500, 지연), 상태 파일(`state.json`), `actions.log` — 2026-12-06 15:00
+- [x] Google 페이지 셀렉터·단축키·URL을 `src/selectors.ts` 한 곳에 모음, 모의 Google Photos·모의 Immich 서버 fixture — 2026-12-06 15:05
+- [x] 테스트 11개(라벨 파싱·기간 계산·가져오기·라이브 포토 zip·상한·삭제·dry-run·연속 실패 중단·로그아웃 감지), 실제 headless Chrome 사용 — 2026-12-06 15:12
+  - (추가) phase 6·7 코드(동기화·삭제)도 같이 작성됨. 실계정 확인은 사용자 로그인 후 진행
+- [ ] PR merge
 
 ## Phase 6: 증분 동기화
 

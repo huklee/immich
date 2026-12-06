@@ -1,0 +1,21 @@
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+
+export type RunSummary = { at: string; ok: number; failed: number; error?: string };
+
+export type State = {
+  imported: Record<string, string>;
+  loginRequired: boolean;
+  lastSync?: RunSummary;
+  lastDelete?: RunSummary;
+};
+
+export const loadState = (path: string): State =>
+  existsSync(path)
+    ? { imported: {}, loginRequired: false, ...JSON.parse(readFileSync(path, 'utf8')) }
+    : { imported: {}, loginRequired: false };
+
+export const saveState = (path: string, state: State) =>
+  writeFileSync(path, JSON.stringify(state, null, 2) + '\n', { mode: 0o600 });
+
+export const logAction = (path: string, entry: Record<string, unknown>) =>
+  appendFileSync(path, JSON.stringify({ at: new Date().toISOString(), ...entry }) + '\n', { mode: 0o600 });

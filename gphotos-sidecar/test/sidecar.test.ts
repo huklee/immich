@@ -1,0 +1,234 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import { chromium, type Browser } from 'playwright-core';
+import { deleteDue } from '../src/cleanup.ts';
+import { defaults, syncCutoff } from '../src/config.ts';
+import { GooglePhotos } from '../src/google.ts';
+import { Immich } from '../src/immich.ts';
+import { parseItem } from '../src/selectors.ts';
+import type { State } from '../src/state.ts';
+import { syncRecent } from '../src/sync.ts';
+import { startFakeGoogle, startFakeImmich } from './fakes.ts';
+
+describe('parseItem', () => {
+  it('reads id, capture time and type from a timeline link', () => {
+    assert.deepEqual(parseItem('./photo/AF1Qip-abc_1', 'Photo - Landscape - Dec 4, 2026, 7:41:15 PM'), {
+      id: 'AF1Qip-abc_1',
+      takenAt: new Date('Dec 4, 2026, 7:41:15 PM'),
+      video: false,
+    });
+  });
+
+  it('accepts labels without orientation and narrow no-break spaces', () => {
+    const item = parseItem('https://photos.google.com/photo/X1', 'Video - Nov 3, 2026, 9:05:00 AM');
+    assert.equal(item?.video, true);
+    assert.equal(item?.takenAt.getMonth(), 10);
+    assert.equal(item?.takenAt.getHours(), 9);
+  });
+
+  it('ignores links that are not photos', () => {
+    assert.equal(parseItem('./album/123', 'Album - Trip'), null);
+    assert.equal(parseItem(null, null), null);
+  });
+});
+
+describe('syncCutoff', () => {
+  it('defaults to the last 365 days', () => {
+    const now = new Date('2026-12-06T00:00:00Z');
+    assert.deepEqual(syncCutoff(defaults, now), new Date('2025-12-06T00:00:00Z'));
+  });
+
+  it('uses an explicit start date', () => {
+    assert.deepEqual(syncCutoff({ syncFrom: '2026-01-01', syncDays: 365 }), new Date('2026-01-01'));
+  });
+});
+
+describe('sidecar against fake Google Photos and Immich', () => {
+  let browser: Browser;
+  const recent = new Date();
+  const label = (date: Date, kind = 'Photo') =>
+    `${kind} - Landscape - ${date.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' })}`;
+
+  before(async () => {
+    browser = await chromium.launch({ executablePath: defaults.chromePath, headless: true });
+  });
+
+  after(async () => {
+    await browser.close();
+  });
+
+  const setup = async () => {
+    const google = await startFakeGoogle([
+      { id: 'new1', label: label(new Date(recent.getTime() - 60_000)) },
+      { id: 'live2', label: label(new Date(recent.getTime() - 120_000)), zip: true },
+      { id: 'old3', label: label(new Date('2020-01-01T10:00:00')) },
+    ]);
+    const immich = await startFakeImmich();
+    const context = await browser.newContext({ acceptDownloads: true });
+    const page = await context.newPage();
+    const state: State = { imported: {}, loginRequired: false };
+    const log: Record<string, unknown>[] = [];
+    return {
+      google,
+      immich,
+      state,
+      log,
+      driver: new GooglePhotos(page, google.url, 0),
+      client: new Immich(immich.url, 'test-key'),
+      close: async () => {
+        await context.close();
+        google.close();
+        immich.close();
+      },
+    };
+  };
+
+  it('imports items newer than the cutoff, unzips live photos and records the Google id', async () => {
+    const t = await setup();
+    try {
+      const summary = await syncRecent({
+        google: t.driver,
+        immich: t.client,
+        state: t.state,
+        save: () => {},
+        log: (entry) => t.log.push(entry),
+        cutoff: new Date(recent.getTime() - 24 * 60 * 60 * 1000),
+        limit: 10,
+        downloadDir: mkdtempSync(join(tmpdir(), 'sidecar-')),
+        googleBase: t.google.url,
+      });
+
+      assert.deepEqual(summary, { found: 2, pending: 0, ok: 2, failed: 0 });
+      assert.deepEqual(t.google.state.downloads.toSorted(), ['live2', 'new1']);
+      assert.deepEqual(
+        t.immich.state.uploads.map(({ deviceAssetId, fileName }) => `${deviceAssetId}:${fileName}`).toSorted(),
+        ['live2:live2.HEIC', 'live2:live2.MOV', 'new1:new1.jpg'],
+      );
+      assert.equal(t.immich.state.metadata.length, 2);
+      assert.deepEqual(t.immich.state.metadata.map(({ key }) => key), ['gphotos', 'gphotos']);
+      assert.deepEqual(Object.keys(t.state.imported).toSorted(), ['live2', 'new1']);
+      assert.ok(t.immich.state.apiKeys.has('test-key'));
+
+      const again = await syncRecent({
+        google: t.driver,
+        immich: t.client,
+        state: t.state,
+        save: () => {},
+        log: () => {},
+        cutoff: new Date(recent.getTime() - 24 * 60 * 60 * 1000),
+        limit: 10,
+        downloadDir: mkdtempSync(join(tmpdir(), 'sidecar-')),
+        googleBase: t.google.url,
+      });
+      assert.equal(again.ok, 0);
+      assert.equal(t.google.state.downloads.length, 2);
+    } finally {
+      await t.close();
+    }
+  });
+
+  it('respects the per-run limit', async () => {
+    const t = await setup();
+    try {
+      const summary = await syncRecent({
+        google: t.driver,
+        immich: t.client,
+        state: t.state,
+        save: () => {},
+        log: () => {},
+        cutoff: new Date('2019-01-01'),
+        limit: 1,
+        downloadDir: mkdtempSync(join(tmpdir(), 'sidecar-')),
+        googleBase: t.google.url,
+      });
+      assert.deepEqual(summary, { found: 3, pending: 2, ok: 1, failed: 0 });
+      assert.deepEqual(t.google.state.downloads, ['new1']);
+    } finally {
+      await t.close();
+    }
+  });
+
+  it('deletes due items in Google Photos and reports results', async () => {
+    const t = await setup();
+    try {
+      t.state.imported = { new1: 'asset-a' };
+      t.immich.state.metadata.push({ assetId: 'asset-b', key: 'gphotos', value: { id: 'live2' } });
+      t.immich.state.due = [
+        { assetId: 'asset-a', originalFileName: 'a.jpg' },
+        { assetId: 'asset-b', originalFileName: 'b.jpg' },
+        { assetId: 'asset-c', originalFileName: 'c.jpg' },
+      ];
+
+      const summary = await deleteDue({
+        google: t.driver,
+        immich: t.client,
+        state: t.state,
+        log: (entry) => t.log.push(entry),
+        maxConsecutiveFailures: 5,
+      });
+
+      assert.deepEqual(summary, { dryRun: false, ok: 2, failed: 1, stopped: false });
+      assert.deepEqual(t.google.state.deleted, ['new1', 'live2']);
+      assert.deepEqual(t.immich.state.results, [
+        { assetId: 'asset-a', success: true },
+        { assetId: 'asset-b', success: true },
+        { assetId: 'asset-c', success: false, error: 'No Google Photos id for this asset' },
+      ]);
+    } finally {
+      await t.close();
+    }
+  });
+
+  it('only checks existence during a dry run', async () => {
+    const t = await setup();
+    try {
+      t.state.imported = { new1: 'asset-a', gone9: 'asset-z' };
+      t.immich.state.dryRun = true;
+      t.immich.state.due = [
+        { assetId: 'asset-a', originalFileName: 'a.jpg' },
+        { assetId: 'asset-z', originalFileName: 'z.jpg' },
+      ];
+
+      const summary = await deleteDue({ google: t.driver, immich: t.client, state: t.state, log: () => {}, maxConsecutiveFailures: 5 });
+
+      assert.deepEqual(summary, { dryRun: true, ok: 1, failed: 1, stopped: false });
+      assert.deepEqual(t.google.state.deleted, []);
+      assert.deepEqual(t.immich.state.results, [
+        { assetId: 'asset-a', success: true },
+        { assetId: 'asset-z', success: false, error: 'Not found in Google Photos' },
+      ]);
+    } finally {
+      await t.close();
+    }
+  });
+
+  it('stops after repeated failures', async () => {
+    const t = await setup();
+    try {
+      t.state.imported = { x1: 'a1', x2: 'a2', x3: 'a3' };
+      t.immich.state.due = ['a1', 'a2', 'a3'].map((assetId) => ({ assetId, originalFileName: assetId }));
+
+      const summary = await deleteDue({ google: t.driver, immich: t.client, state: t.state, log: () => {}, maxConsecutiveFailures: 2 });
+
+      assert.equal(summary.stopped, true);
+      assert.equal(t.immich.state.results.length, 2);
+    } finally {
+      await t.close();
+    }
+  });
+
+  it('detects a logged-out session', async () => {
+    const t = await setup();
+    try {
+      t.google.state.loggedIn = false;
+      assert.equal(await t.driver.isLoggedIn(), false);
+      t.google.state.loggedIn = true;
+      assert.equal(await t.driver.isLoggedIn(), true);
+    } finally {
+      await t.close();
+    }
+  });
+});
