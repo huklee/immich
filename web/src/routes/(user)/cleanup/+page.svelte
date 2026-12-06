@@ -6,7 +6,14 @@
   import { getByteUnitString } from '#lib/utils/byte-units.ts';
   import { CleanupScopeType, type CleanupScopeResponseDto } from '@immich/sdk';
   import { Button, Icon, Text } from '@immich/ui';
-  import { mdiCalendarAlert, mdiCalendarClock, mdiContentDuplicate, mdiTrayFull, mdiVideoBox } from '@mdi/js';
+  import {
+    mdiCalendarAlert,
+    mdiCalendarClock,
+    mdiContentDuplicate,
+    mdiGoogle,
+    mdiTrayFull,
+    mdiVideoBox,
+  } from '@mdi/js';
   import { DateTime } from 'luxon';
   import { locale, t } from 'svelte-i18n';
   import { page } from '$app/state';
@@ -73,6 +80,18 @@
 {:else}
   <UserPageLayout title={data.meta.title}>
     {#snippet buttons()}
+      <Button
+        href={Route.googlePhotos()}
+        target="_blank"
+        rel="noopener"
+        size="small"
+        variant="ghost"
+        color="secondary"
+        leadingIcon={mdiGoogle}
+        data-testid="cleanup-google-photos"
+      >
+        {$t('cleanup_google_photos')}
+      </Button>
       <Button href={Route.cleanupQueue()} size="small" variant="ghost" color="secondary" leadingIcon={mdiTrayFull}>
         {$t('cleanup_queue')}
       </Button>

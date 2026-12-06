@@ -135,6 +135,23 @@
   - (추가) 업로드 파일명이 모두 같아 카드 구분용 `data-asset-id` 추가
   - (추가) 실행 중인 서버의 웹 파일을 교체하면 서버가 죽음 → 빌드 후 재시작하도록 운영 문서에 명시
 - [x] 운영 문서 `docs/operations.md` — 2026-12-06 15:46
-- [ ] 사이드카 daemon 상시 실행(tmux `gphotos-sidecar`), 최근 1년 동기화 시작 — Google 로그인 후
+- [x] ~~사이드카 daemon 상시 실행(tmux `gphotos-sidecar`)~~ → phase 10에서 실행 — 2026-12-06 16:48
+- [ ] 최근 1년 동기화 시작 — 사용자가 `/gphotos/`에서 Google 로그인 후
 - [ ] e2e: 사이드카 실계정 스모크(동기화 10장, 테스트 사진 1장 삭제) — phase 6·7과 함께
 - [ ] PR merge
+
+## Phase 10: 웹에서 Google 연동 (원격 로그인 화면) (추가)
+
+- 결정: 서버 Chrome 화면을 웹으로 스트리밍해 Google 로그인. Immich와 같은 출처 `/gphotos/`(tailscale serve 경로)로 공개, Immich 로그인 쿠키로 관리자만 허용
+- [x] 사이드카 `remote.ts`: HTTP 서버(의존성 없음), CDP 스크린캐스트 → SSE 프레임, 마우스·휠·키·텍스트 입력 POST — 2026-12-06 16:48
+- [x] 인증: `immich_access_token` 쿠키 → Immich `/api/users/me`, 관리자만. POST는 Origin 동일 출처만 — 2026-12-06 16:48
+- [x] 화면 기능: Google 로그인 열기, 연동 상태 확인, "최근 1년 가져오기" 실행(배치 반복)·진행 표시 — 2026-12-06 16:48
+- [x] daemon에 원격 서버 내장(`remotePort` 기본 58457), 단독 실행 명령 `serve` — 2026-12-06 16:48
+- [x] 테스트: 인증·Origin·좌표 변환·키 매핑·실제 Chrome 스크린캐스트 프레임 수신 — 2026-12-06 16:48
+  - (추가) 간헐 실패 원인: Chrome 프레임 메타데이터가 이전 크기(500×413)를 보고하고, 로드 뒤 새 프레임을 안 보내기도 함 → 크기는 설정한 viewport 사용, 페이지 연 직후 스크린샷 1장 전송. 15회 연속 통과
+  - (추가) 사이드카 테스트 22개, 웹 cleanup 테스트 10개 통과
+- [x] Immich 웹: 클린업 화면에 "Google Photos" 버튼(→ `/gphotos/`), i18n, 페이지 테스트 — 2026-12-06 16:48
+- [x] 배포: `tailscale serve --https=8456 --set-path /gphotos`, tmux `gphotos-sidecar` daemon 상시 실행, 운영 문서 — 2026-12-06 16:48
+- [x] Tailscale 주소로 원격 화면 동작 확인(Google 로그인 페이지까지) — 2026-12-06 16:48
+  - (추가) 브라우저 e2e: 클린업 화면 버튼 → 새 탭 → 실제 Google 로그인 화면 표시·입력 반영, 비로그인 401, 다른 출처 POST 403
+- [x] PR #9 merge — 2026-12-06 16:49

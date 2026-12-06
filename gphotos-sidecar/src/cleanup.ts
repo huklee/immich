@@ -36,7 +36,7 @@ export const deleteDue = async ({ google, immich, state, log, maxConsecutiveFail
       }
     }
     results.push(result);
-    log({ action: dryRun ? 'delete-dry-run' : 'delete', assetId, googleId, ...result });
+    log({ action: dryRun ? 'delete-dry-run' : 'delete', googleId, ...result });
     consecutive = result.success ? 0 : consecutive + 1;
     if (consecutive >= maxConsecutiveFailures) {
       stopped = true;
