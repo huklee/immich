@@ -119,13 +119,22 @@
 - [x] ~~`immich-go` 설치 절차와 실행 스크립트~~ → (변경) 사이드카 `takeout <폴더>` 명령이 직접 업로드하면서 Google ID를 기록. 별도 매칭 단계·외부 도구 불필요 — 2026-12-06 15:30
 - [x] Takeout JSON(`title`·`url`·`photoTakenTime`) → 업로드 시 촬영 시각 지정, `gphotos` 메타데이터·state 기록. JSON 없는 라이브 포토 MOV는 같은 이름의 사진에 붙여 업로드 — 2026-12-06 15:30
 - [x] 합성 Takeout fixture 테스트(`.supplemental-metadata.json`·`.json` 두 이름 형식, 라이브 포토, 짝 없는 파일 보고) — 2026-12-06 15:31
-- [ ] PR merge
+- [x] PR #7 merge — 2026-12-06 15:31
 
 ## Phase 9: 배포·초기 세팅·e2e
 
-- [ ] 운영 실행: Colima 자동 시작, 서버·사이드카 tmux, 저장 경로, 디스크 여유 확인
-- [ ] Tailscale HTTPS 공개(기존 ai-research-note 프록시 포트 재사용 검토)
-- [ ] 관리자 계정, API 키, cleanup 설정, 사이드카 최근 1년 동기화 시작
-- [ ] e2e: API 스펙(cleanup 전 흐름), Playwright web 스펙(스와이프→대기열→실행)
-- [ ] e2e: 사이드카 fixture 전 흐름 + 실계정 스모크
-- [ ] 운영 문서 `docs/operations.md`, PR merge
+- [x] 운영 실행: `mac/docker-compose.yml`(Postgres 15432·Valkey 16379·ML 3003, Colima), `mac/start-server.sh`(호스트 Node, tmux `immich`), `mac/build.sh` — 2026-12-06 15:34
+  - (추가) 개발용 컨테이너(5432·6379)와 분리. 비밀값은 `~/Library/Application Support/immich-mac/env`(600)
+  - (추가) medium 테스트가 남긴 Postgres 컨테이너 7개 정리(3.3GB 회수). 디스크 여유 약 23GB → 사진 동기화 전 확인 필요
+- [x] Tailscale HTTPS 공개: `tailscale serve --https=8456 → 127.0.0.1:2283` (tailnet 전용, 기존 ai-research-note 프록시는 건드리지 않음) — 2026-12-06 15:36
+- [x] 관리자 계정(임시 이메일·무작위 비밀번호, env 파일에 보관), ML URL 설정, 사이드카 API 키(asset.read·upload·update·delete) 발급·설정 — 2026-12-06 15:35
+- [x] e2e API 스펙 `cleanup.e2e-spec.ts` 8개: 인증, 범위, 커서·소유자 분리, 다른 사용자 자산 거부, keep·되돌리기, dry-run, 실행(로컬 휴지통·Google due·실패·성공 보고), 관리자 전용 실행 — 2026-12-06 15:40
+  - (추가) 운영 DB를 지우지 않도록 별도 e2e 인스턴스(Postgres 5435, 서버 2285)에서 실행
+  - (추가) 기존 trash e2e 중 오프라인 자산 3개는 test-assets 저장소가 필요해 실패(변경과 무관), system-config·api-key e2e 통과
+- [x] e2e 웹 스펙 2개(실제 마우스 스와이프·Backspace·화살표 키·대기열 화면 취소, 사이드바 링크) + 기존 웹 e2e 4개 모두 통과 — 2026-12-06 15:45
+  - (추가) 업로드 파일명이 모두 같아 카드 구분용 `data-asset-id` 추가
+  - (추가) 실행 중인 서버의 웹 파일을 교체하면 서버가 죽음 → 빌드 후 재시작하도록 운영 문서에 명시
+- [x] 운영 문서 `docs/operations.md` — 2026-12-06 15:46
+- [ ] 사이드카 daemon 상시 실행(tmux `gphotos-sidecar`), 최근 1년 동기화 시작 — Google 로그인 후
+- [ ] e2e: 사이드카 실계정 스모크(동기화 10장, 테스트 사진 1장 삭제) — phase 6·7과 함께
+- [ ] PR merge
