@@ -135,6 +135,7 @@ export const Route = {
   // cleanup
   cleanup: (params?: { type?: string; value?: string }) => '/cleanup' + asQueryString(params),
   cleanupQueue: () => '/cleanup/queue',
+  googlePhotos: () => '/gphotos/',
 
   // utilities
   utilities: () => '/utilities',

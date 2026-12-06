@@ -773,6 +773,7 @@
   "cleanup_dry_run_notice": "Dry run: scheduled runs only log what they would delete",
   "cleanup_found_assets": "Found {count} backed up assets",
   "cleanup_found_assets_with_size": "Found {count} backed up assets ({size})",
+  "cleanup_google_photos": "Google Photos",
   "cleanup_group_count": "{count, plural, one {# copy} other {# copies}}",
   "cleanup_icloud_shared_albums_excluded": "iCloud Shared Albums are excluded from the scan",
   "cleanup_large_file": "Large file",

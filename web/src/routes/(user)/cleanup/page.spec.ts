@@ -59,6 +59,13 @@ test('shows an empty state when there is nothing to clean up', async ({ render }
   await expect.element(page.getByText('cleanup_nothing')).toBeVisible();
 });
 
+test('links to the Google Photos login page in a new tab', async ({ render }) => {
+  await render(Page, load);
+  const link = page.getByTestId('cleanup-google-photos');
+  await expect.element(link).toHaveAttribute('href', Route.googlePhotos());
+  await expect.element(link).toHaveAttribute('target', '_blank');
+});
+
 test('swiping queues, keeps and undoes in order', async ({ api, router, render, settle }) => {
   api.on({
     getCleanupDeck: () => ({ json: { cards: [single(ids.a), single(ids.b), single(ids.c)], nextCursor: null } }),

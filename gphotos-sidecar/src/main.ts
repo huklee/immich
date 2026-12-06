@@ -5,6 +5,7 @@ import { loadConfig, paths, syncCutoff } from './config.ts';
 import { GooglePhotos, LoginRequiredError } from './google.ts';
 import { Immich } from './immich.ts';
 import { urls } from './selectors.ts';
+import { startRemote } from './remote.ts';
 import { loadState, logAction, saveState } from './state.ts';
 import { syncRecent } from './sync.ts';
 import { importTakeout } from './takeout.ts';
@@ -36,6 +37,9 @@ const requireApiKey = () => {
   return new Immich(config.immichUrl, config.apiKey);
 };
 
+let syncing = false;
+let lastLoginCheck: boolean | null = null;
+
 const runSync = async () => {
   const immich = requireApiKey();
   const at = new Date().toISOString();
@@ -56,6 +60,8 @@ const runSync = async () => {
     state.loginRequired = false;
     state.lastSync = { at, ok: summary.ok, failed: summary.failed };
     log({ action: 'sync-done', ...summary });
+    save();
+    return summary;
   } catch (error) {
     state.loginRequired = error instanceof LoginRequiredError;
     state.lastSync = { at, ok: 0, failed: 0, error: String(error) };
@@ -63,6 +69,54 @@ const runSync = async () => {
   }
   save();
 };
+
+const syncAll = async () => {
+  if (syncing) {
+    return;
+  }
+  syncing = true;
+  try {
+    for (;;) {
+      const summary = await runSync();
+      if (!summary || summary.ok === 0 || summary.pending <= summary.ok + summary.failed) {
+        return;
+      }
+    }
+  } finally {
+    syncing = false;
+  }
+};
+
+const status = () => ({
+  loggedIn: lastLoginCheck,
+  loginRequired: state.loginRequired ?? false,
+  syncing,
+  imported: Object.keys(state.imported).length,
+  cutoff: syncCutoff(config).toISOString(),
+  lastSync: state.lastSync,
+  lastDelete: state.lastDelete,
+});
+
+const checkLogin = async () => {
+  lastLoginCheck = await withGoogle((google) => google.isLoggedIn());
+  state.loginRequired = !lastLoginCheck;
+  save();
+  return lastLoginCheck;
+};
+
+const serve = () =>
+  startRemote({
+    port: config.remotePort,
+    immichUrl: config.immichUrl,
+    loginUrl: `https://accounts.google.com/ServiceLogin?continue=${encodeURIComponent(urls.home(config.googleBase))}`,
+    connect: () => connectChrome({ chromePath: config.chromePath, cdpPort: config.cdpPort, profileDir: paths.profile }),
+    status,
+    checkLogin,
+    sync: () => void syncAll(),
+  }).then((server) => {
+    console.log(`Remote login page on http://127.0.0.1:${config.remotePort}/`);
+    return server;
+  });
 
 const runDelete = async () => {
   const immich = requireApiKey();
@@ -82,12 +136,13 @@ const runDelete = async () => {
 };
 
 const daemon = async () => {
+  await serve();
   let lastSyncDay = state.lastSync?.at.slice(0, 10);
   for (;;) {
     const now = new Date();
     const today = now.toISOString().slice(0, 10);
     if (!state.lastSync || (now.getHours() >= config.syncHour && lastSyncDay !== today)) {
-      await runSync();
+      await syncAll();
       lastSyncDay = today;
     }
     const { items } = await requireApiKey().getDue().catch(() => ({ items: [] }));
@@ -114,18 +169,13 @@ const commands: Record<string, () => Promise<unknown>> = {
     const summary = await importTakeout({ root, immich: requireApiKey(), state, save, log });
     log({ action: 'takeout-done', ...summary });
   },
-  sync: runSync,
+  sync: syncAll,
+  serve,
   delete: runDelete,
   daemon,
   status: async () => {
-    const loggedIn = await withGoogle((google) => google.isLoggedIn());
-    console.log(
-      JSON.stringify(
-        { loggedIn, imported: Object.keys(state.imported).length, cutoff: syncCutoff(config), lastSync: state.lastSync, lastDelete: state.lastDelete },
-        null,
-        2,
-      ),
-    );
+    await checkLogin();
+    console.log(JSON.stringify(status(), null, 2));
   },
 };
 
