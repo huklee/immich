@@ -154,4 +154,4 @@
 - [x] 배포: `tailscale serve --https=8456 --set-path /gphotos`, tmux `gphotos-sidecar` daemon 상시 실행, 운영 문서 — 2026-12-06 16:48
 - [x] Tailscale 주소로 원격 화면 동작 확인(Google 로그인 페이지까지) — 2026-12-06 16:48
   - (추가) 브라우저 e2e: 클린업 화면 버튼 → 새 탭 → 실제 Google 로그인 화면 표시·입력 반영, 비로그인 401, 다른 출처 POST 403
-- [ ] PR merge
+- [x] PR #9 merge — 2026-12-06 16:49
