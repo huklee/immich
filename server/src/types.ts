@@ -359,6 +359,7 @@ export type JobItem =
   | { name: JobName.SmartSearchQueueAll; data: IBaseJob }
   | { name: JobName.SmartSearch; data: IEntityJob }
   | { name: JobName.AssetEmptyTrash; data?: IBaseJob }
+  | { name: JobName.CleanupQueueRun; data?: IBaseJob }
 
   // Duplicate Detection
   | { name: JobName.AssetDetectDuplicatesQueueAll; data: IBaseJob }

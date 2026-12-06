@@ -1747,6 +1747,18 @@ export type CleanupQueueResponseDto = {
     /** Next scheduled run, null when disabled */
     nextRunAt: string | null;
 };
+export type CleanupQueueResultItemDto = {
+    /** Asset ID */
+    assetId: string;
+    /** Why the delete failed */
+    error?: string;
+    /** Whether the asset was deleted in Google Photos */
+    success: boolean;
+};
+export type CleanupQueueResultsDto = {
+    /** Results of the Google Photos deletes */
+    results: CleanupQueueResultItemDto[];
+};
 export type CleanupScopeResponseDto = {
     /** Total size of the assets in bytes */
     bytes: number;
@@ -5796,6 +5808,27 @@ export function enqueueCleanupAssets({ bulkIdsDto }: {
     })));
 }
 /**
+ * Report Google Photos delete results
+ */
+export function reportCleanupResults({ cleanupQueueResultsDto }: {
+    cleanupQueueResultsDto: CleanupQueueResultsDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText("/cleanup/queue/results", oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: cleanupQueueResultsDto
+    })));
+}
+/**
+ * Run the cleanup queue now
+ */
+export function runCleanup(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText("/cleanup/run", {
+        ...opts,
+        method: "POST"
+    }));
+}
+/**
  * Get cleanup scopes
  */
 export function getCleanupScopes(opts?: Oazapfts.RequestOpts) {
@@ -9138,6 +9171,7 @@ export enum JobName {
     AssetEncodeVideoQueueAll = "AssetEncodeVideoQueueAll",
     AssetEncodeVideo = "AssetEncodeVideo",
     AssetEmptyTrash = "AssetEmptyTrash",
+    CleanupQueueRun = "CleanupQueueRun",
     AssetExtractMetadataQueueAll = "AssetExtractMetadataQueueAll",
     AssetExtractMetadata = "AssetExtractMetadata",
     AssetFileMigration = "AssetFileMigration",

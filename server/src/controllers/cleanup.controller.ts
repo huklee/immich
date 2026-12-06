@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Post, Put, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Endpoint, HistoryBuilder } from 'src/decorators.js';
 import { BulkIdsDto } from 'src/dtos/asset-ids.response.dto.js';
@@ -8,6 +8,7 @@ import {
   CleanupDeckResponseDto,
   CleanupQueueQueryDto,
   CleanupQueueResponseDto,
+  CleanupQueueResultsDto,
   CleanupScopeResponseDto,
 } from 'src/dtos/cleanup.dto.js';
 import { ApiTag, Permission } from 'src/enum.js';
@@ -101,5 +102,29 @@ export class CleanupController {
   })
   dequeueCleanupAssets(@Auth() auth: AuthDto, @Body() dto: BulkIdsDto): Promise<void> {
     return this.service.dequeue(auth, dto);
+  }
+
+  @Post('queue/results')
+  @Authenticated({ permission: Permission.AssetDelete })
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Endpoint({
+    summary: 'Report Google Photos delete results',
+    description: 'Report which due assets were deleted in Google Photos. Deleted assets move to the trash.',
+    history,
+  })
+  reportCleanupResults(@Auth() auth: AuthDto, @Body() dto: CleanupQueueResultsDto): Promise<void> {
+    return this.service.reportResults(auth, dto);
+  }
+
+  @Post('run')
+  @Authenticated({ permission: Permission.JobCreate, admin: true })
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Endpoint({
+    summary: 'Run the cleanup queue now',
+    description: 'Queue a cleanup run immediately instead of waiting for the schedule.',
+    history,
+  })
+  runCleanup(): Promise<void> {
+    return this.service.runNow();
   }
 }

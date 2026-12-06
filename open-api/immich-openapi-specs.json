@@ -6830,6 +6830,95 @@
         "x-immich-state": "Beta"
       }
     },
+    "/cleanup/queue/results": {
+      "post": {
+        "description": "Report which due assets were deleted in Google Photos. Deleted assets move to the trash.",
+        "operationId": "reportCleanupResults",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CleanupQueueResultsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Report Google Photos delete results",
+        "tags": [
+          "Cleanup"
+        ],
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v4"
+          },
+          {
+            "state": "Beta",
+            "version": "v4"
+          }
+        ],
+        "x-immich-permission": "asset.delete",
+        "x-immich-state": "Beta"
+      }
+    },
+    "/cleanup/run": {
+      "post": {
+        "description": "Queue a cleanup run immediately instead of waiting for the schedule.",
+        "operationId": "runCleanup",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Run the cleanup queue now",
+        "tags": [
+          "Cleanup"
+        ],
+        "x-immich-admin-only": true,
+        "x-immich-history": [
+          {
+            "state": "Added",
+            "version": "v4"
+          },
+          {
+            "state": "Beta",
+            "version": "v4"
+          }
+        ],
+        "x-immich-permission": "job.create",
+        "x-immich-state": "Beta"
+      }
+    },
     "/cleanup/scopes": {
       "get": {
         "description": "Return the top cleanup candidate of each scope type: busiest day, oldest month, videos and duplicates.",
@@ -23660,6 +23749,47 @@
         ],
         "type": "object"
       },
+      "CleanupQueueResultItemDto": {
+        "properties": {
+          "assetId": {
+            "description": "Asset ID",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          },
+          "error": {
+            "description": "Why the delete failed",
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "success": {
+            "description": "Whether the asset was deleted in Google Photos",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "assetId",
+          "success"
+        ],
+        "type": "object"
+      },
+      "CleanupQueueResultsDto": {
+        "properties": {
+          "results": {
+            "description": "Results of the Google Photos deletes",
+            "items": {
+              "$ref": "#/components/schemas/CleanupQueueResultItemDto"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "results"
+        ],
+        "type": "object"
+      },
       "CleanupQueueStatus": {
         "description": "Cleanup queue status",
         "enum": [
@@ -24867,6 +24997,7 @@
           "AssetEncodeVideoQueueAll",
           "AssetEncodeVideo",
           "AssetEmptyTrash",
+          "CleanupQueueRun",
           "AssetExtractMetadataQueueAll",
           "AssetExtractMetadata",
           "AssetFileMigration",

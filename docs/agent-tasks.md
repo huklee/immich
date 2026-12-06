@@ -53,15 +53,22 @@
 - [x] `GET /cleanup/queue`(다음 실행 시각·dryRun 포함), `PUT·DELETE /cleanup/queue`(대기열 추가·취소) — 2026-12-06 14:30
 - [x] 권한(`requireAccess`: keep은 asset.update, 대기열은 asset.delete), 컨트롤러 테스트 11개, 서비스 테스트 11개 — 2026-12-06 14:36
 - [x] `mise //:open-api`로 SDK 재생성, lint 통과, unit 2937 통과 — 2026-12-06 14:40
-- [ ] PR merge
+- [x] PR #3 merge — 2026-12-06 14:31
 
 ## Phase 3: 대기열 실행 (server)
 
-- [ ] 설정 `cleanup.enabled`, `cleanup.cron`(기본 `0 */6 * * *`), `cleanup.runLimit`(300), `cleanup.dryRun`(true)
-- [ ] 크론 작업: pending → due 전환, Google 매핑 없는 항목은 바로 Immich 휴지통
-- [ ] 사이드카용 `GET /cleanup/queue?status=due`, `POST /cleanup/queue/result`
-- [ ] 결과 처리: 성공 → 휴지통·done, 실패 → attempts 증가, 3회 → failed
-- [ ] 단위·medium 테스트(상태 전이, 상한, dryRun), PR merge
+- [x] 설정 `cleanup.enabled`, `cleanup.cronExpression`(기본 `0 */6 * * *`), `cleanup.runLimit`(300), `cleanup.dryRun`(true) — phase 1에서 추가
+- [x] 크론 작업 `CleanupQueueRun`: pending 중 Google 매핑(`gphotos` 메타데이터) 있는 항목 → due, 없는 항목 → Immich 휴지통 — 2026-12-06 14:33
+- [x] 사이드카용 `GET /cleanup/queue?status=due`, `POST /cleanup/queue/results` — 2026-12-06 14:33
+- [x] 결과 처리: 성공 → 휴지통·대기열에서 제거, 실패 → attempts 증가, 3회 → failed — 2026-12-06 14:33
+  - (추가) dryRun이면 어디서도 지우지 않음: 로컬은 로그만, Google 항목은 due로 표시(사이드카가 확인만), 성공 보고 시 pending으로 되돌림
+  - (추가) 관리자용 `POST /cleanup/run`(즉시 실행) — 테스트·초기 세팅용
+- [x] 단위 테스트(크론 등록·갱신, 실행, dryRun, 결과 보고, 권한), medium 테스트(배치·Google 플래그·실패 횟수), 컨트롤러 테스트 — 2026-12-06 14:36
+- [x] 실서버 스모크: 개발 서버(호스트 Node)에서 업로드 6장 → 범위·덱·keep·대기열·실행·결과 보고까지 확인 — 2026-12-06 14:40
+  - (추가) 스모크에서 버그 발견·수정: 설정 저장 시 API 프로세스에는 크론이 없어 500 → 크론을 만든 워커에서만 갱신
+  - (추가) 호스트 실행에 지오데이터 필요 → 공식 이미지에서 `/build/geodata`만 추출해 `~/.local/share/immich-build`에 둠
+- [x] unit 2950 통과, lint 통과 — 2026-12-06 14:42
+- [ ] PR merge
 
 ## Phase 4: 스와이프 UI (web)
 

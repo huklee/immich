@@ -83,4 +83,28 @@ describe(CleanupController.name, () => {
       expect(status).toBe(400);
     });
   });
+
+  describe('POST /cleanup/queue/results', () => {
+    it('should require at least one result', async () => {
+      const { status } = await request(ctx.getHttpServer()).post('/cleanup/queue/results').send({ results: [] });
+      expect(status).toBe(400);
+      expect(service.reportResults).not.toHaveBeenCalled();
+    });
+
+    it('should require a success flag', async () => {
+      const { status } = await request(ctx.getHttpServer())
+        .post('/cleanup/queue/results')
+        .send({ results: [{ assetId: '8b6d1e2a-1a3c-4c6e-9f1b-2d3c4b5a6f70' }] });
+      expect(status).toBe(400);
+    });
+  });
+
+  describe('POST /cleanup/run', () => {
+    it('should require admin', async () => {
+      await request(ctx.getHttpServer()).post('/cleanup/run');
+      expect(ctx.authenticate).toHaveBeenCalledWith(
+        expect.objectContaining({ metadata: expect.objectContaining({ adminRoute: true }) }),
+      );
+    });
+  });
 });

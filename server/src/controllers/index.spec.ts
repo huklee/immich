@@ -31,6 +31,7 @@ const ADMIN_ROUTES = new Set([
   'GET system-metadata/reverse-geocoding-state',
   'GET system-metadata/version-check-state',
   'PATCH libraries/:id',
+  'POST cleanup/run',
   'POST jobs',
   'POST libraries',
   'POST libraries/:id/scan',
