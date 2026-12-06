@@ -58,6 +58,7 @@ const runSync = async () => {
         log,
         cutoff: syncCutoff(config),
         limit: config.syncLimit,
+        minFreeBytes: config.minFreeGB * 1024 ** 3,
         downloadDir: paths.downloads,
         googleBase: config.googleBase,
       }),
@@ -83,7 +84,7 @@ const syncAll = async () => {
   try {
     for (;;) {
       const summary = await runSync();
-      if (!summary || summary.ok === 0 || summary.pending <= summary.ok + summary.failed) {
+      if (!summary || summary.stopped || summary.ok === 0 || summary.pending <= summary.ok + summary.failed) {
         return;
       }
     }

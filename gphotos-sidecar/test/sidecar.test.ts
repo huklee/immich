@@ -112,7 +112,7 @@ describe('sidecar against fake Google Photos and Immich', () => {
         googleBase: t.google.url,
       });
 
-      assert.deepEqual(summary, { found: 2, pending: 0, ok: 2, failed: 0 });
+      assert.deepEqual(summary, { found: 2, pending: 0, ok: 2, failed: 0, stopped: false });
       assert.deepEqual(t.google.state.downloads.toSorted(), ['live2', 'new1']);
       assert.deepEqual(t.google.state.photoLoads, ['direct', 'arrow'], 'only the first photo is opened by URL');
       assert.deepEqual(
@@ -157,7 +157,7 @@ describe('sidecar against fake Google Photos and Immich', () => {
         downloadDir: mkdtempSync(join(tmpdir(), 'sidecar-')),
         googleBase: t.google.url,
       });
-      assert.deepEqual(summary, { found: 3, pending: 0, ok: 2, failed: 0 });
+      assert.deepEqual(summary, { found: 3, pending: 0, ok: 2, failed: 0, stopped: false });
       assert.deepEqual(t.google.state.downloads, ['new1', 'old3']);
       assert.deepEqual(t.google.state.photoLoads, ['direct', 'arrow', 'arrow']);
     } finally {
@@ -179,8 +179,31 @@ describe('sidecar against fake Google Photos and Immich', () => {
         downloadDir: mkdtempSync(join(tmpdir(), 'sidecar-')),
         googleBase: t.google.url,
       });
-      assert.deepEqual(summary, { found: 3, pending: 2, ok: 1, failed: 0 });
+      assert.deepEqual(summary, { found: 3, pending: 2, ok: 1, failed: 0, stopped: false });
       assert.deepEqual(t.google.state.downloads, ['new1']);
+    } finally {
+      await t.close();
+    }
+  });
+
+  it('stops before downloading when the disk is nearly full', async () => {
+    const t = await setup();
+    try {
+      const summary = await syncRecent({
+        google: t.driver,
+        immich: t.client,
+        state: t.state,
+        save: () => {},
+        log: (entry) => t.log.push(entry),
+        cutoff: new Date('2019-01-01'),
+        limit: 10,
+        minFreeBytes: Number.MAX_SAFE_INTEGER,
+        downloadDir: mkdtempSync(join(tmpdir(), 'sidecar-')),
+        googleBase: t.google.url,
+      });
+      assert.deepEqual(summary, { found: 3, pending: 3, ok: 0, failed: 0, stopped: true });
+      assert.deepEqual(t.google.state.downloads, []);
+      assert.equal(t.log.at(-1)?.reason, 'low disk space');
     } finally {
       await t.close();
     }

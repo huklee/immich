@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, rmSync, statfsSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { GooglePhotos } from './google.ts';
 import type { Immich } from './immich.ts';
@@ -13,18 +13,26 @@ type SyncDeps = {
   log: (entry: Record<string, unknown>) => void;
   cutoff: Date;
   limit: number;
+  minFreeBytes?: number;
   downloadDir: string;
   googleBase: string;
 };
 
-export const syncRecent = async ({ google, immich, state, save, log, cutoff, limit, downloadDir, googleBase }: SyncDeps) => {
+export const syncRecent = async ({ google, immich, state, save, log, cutoff, limit, minFreeBytes = 0, downloadDir, googleBase }: SyncDeps) => {
   mkdirSync(downloadDir, { recursive: true });
   const items = await google.listSince(cutoff);
   const todo = items.filter(({ id }) => !state.imported[id]).slice(0, limit);
   let ok = 0;
   let failed = 0;
+  let stopped = false;
 
   for (const item of todo) {
+    const { bavail, bsize } = statfsSync(downloadDir);
+    if (bavail * bsize < minFreeBytes) {
+      stopped = true;
+      log({ action: 'sync-stopped', reason: 'low disk space', freeBytes: bavail * bsize });
+      break;
+    }
     try {
       const files = await google.download(item.id, downloadDir).catch(() => google.download(item.id, downloadDir, true));
       let primary: string | undefined;
@@ -47,5 +55,5 @@ export const syncRecent = async ({ google, immich, state, save, log, cutoff, lim
     }
   }
 
-  return { found: items.length, pending: items.filter(({ id }) => !state.imported[id]).length, ok, failed };
+  return { found: items.length, pending: items.filter(({ id }) => !state.imported[id]).length, ok, failed, stopped };
 };
