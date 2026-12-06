@@ -176,8 +176,15 @@ describe(CleanupService.name, () => {
       );
     });
 
+    it('ignores config changes in workers without the cron', () => {
+      sut.onConfigUpdate({ newConfig: { cleanup: { cronExpression: '0 3 * * *', enabled: false } } } as never);
+      expect(mocks.cron.update).not.toHaveBeenCalled();
+    });
+
     it('updates the cron when config changes', () => {
+      mocks.cron.create.mockReturnValue();
       mocks.cron.update.mockReturnValue();
+      sut.onConfigInit({ newConfig: { cleanup: { cronExpression: '0 */6 * * *', enabled: true } } } as never);
       sut.onConfigUpdate({ newConfig: { cleanup: { cronExpression: '0 3 * * *', enabled: false } } } as never);
       expect(mocks.cron.update).toHaveBeenCalledWith({ name: 'cleanupQueue', expression: '0 3 * * *', start: false });
     });

@@ -45,8 +45,11 @@ const decodeCursor = (cursor?: string): CleanupCursor | undefined => {
 
 @Injectable()
 export class CleanupService extends BaseService {
+  private hasCron = false;
+
   @OnEvent({ name: 'ConfigInit', workers: [ImmichWorker.Microservices] })
   onConfigInit({ newConfig: { cleanup } }: ArgOf<'ConfigInit'>) {
+    this.hasCron = true;
     this.cronRepository.create({
       name: 'cleanupQueue',
       expression: cleanup.cronExpression,
@@ -57,6 +60,9 @@ export class CleanupService extends BaseService {
 
   @OnEvent({ name: 'ConfigUpdate', server: true })
   onConfigUpdate({ newConfig: { cleanup } }: ArgOf<'ConfigUpdate'>) {
+    if (!this.hasCron) {
+      return;
+    }
     this.cronRepository.update({ name: 'cleanupQueue', expression: cleanup.cronExpression, start: cleanup.enabled });
   }
 
