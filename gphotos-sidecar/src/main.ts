@@ -5,7 +5,7 @@ import { loadConfig, paths, syncCutoff } from './config.ts';
 import { GooglePhotos, LoginRequiredError } from './google.ts';
 import { Immich } from './immich.ts';
 import { urls } from './selectors.ts';
-import { startRemote } from './remote.ts';
+import { startWeb } from './web.ts';
 import { loadState, logAction, saveState } from './state.ts';
 import { syncRecent } from './sync.ts';
 import { importTakeout } from './takeout.ts';
@@ -105,16 +105,8 @@ const checkLogin = async () => {
 };
 
 const serve = () =>
-  startRemote({
-    port: config.remotePort,
-    immichUrl: config.immichUrl,
-    loginUrl: `https://accounts.google.com/ServiceLogin?continue=${encodeURIComponent(urls.home(config.googleBase))}`,
-    connect: () => connectChrome({ chromePath: config.chromePath, cdpPort: config.cdpPort, profileDir: paths.profile }),
-    status,
-    checkLogin,
-    sync: () => void syncAll(),
-  }).then((server) => {
-    console.log(`Remote login page on http://127.0.0.1:${config.remotePort}/`);
+  startWeb({ port: config.webPort, immichUrl: config.immichUrl, status, checkLogin, sync: () => void syncAll() }).then((server) => {
+    console.log(`Status page on http://127.0.0.1:${config.webPort}/`);
     return server;
   });
 
