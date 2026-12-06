@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { chromium, type Browser } from 'playwright-core';
+import { serialize } from '../src/chrome.ts';
 import { deleteDue } from '../src/cleanup.ts';
 import { defaults, syncCutoff } from '../src/config.ts';
 import { GooglePhotos } from '../src/google.ts';
@@ -351,5 +352,23 @@ describe('takeout import', () => {
     } finally {
       immich.close();
     }
+  });
+});
+
+describe('serialize', () => {
+  it('runs Google tasks one at a time, in order, even when one fails', async () => {
+    const run = serialize();
+    const events: string[] = [];
+    const task = (name: string, ms: number, fail = false) => () =>
+      new Promise<string>((resolve, reject) => {
+        events.push(`start ${name}`);
+        setTimeout(() => {
+          events.push(`end ${name}`);
+          fail ? reject(new Error(name)) : resolve(name);
+        }, ms);
+      });
+    const results = await Promise.allSettled([run(task('sync', 30)), run(task('delete', 5, true)), run(task('check', 1))]);
+    assert.deepEqual(events, ['start sync', 'end sync', 'start delete', 'end delete', 'start check', 'end check']);
+    assert.deepEqual(results.map((r) => r.status), ['fulfilled', 'rejected', 'fulfilled']);
   });
 });
