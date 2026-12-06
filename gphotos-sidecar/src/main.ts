@@ -89,7 +89,7 @@ const syncAll = async () => {
     for (;;) {
       const summary = await runSync();
       await deleteIfDue();
-      if (!summary || summary.stopped || summary.ok === 0 || summary.pending <= summary.ok + summary.failed) {
+      if (!summary || summary.stopped || summary.ok === 0 || summary.pending === 0) {
         return;
       }
     }
