@@ -1,6 +1,6 @@
 import { Kysely } from 'kysely';
-import { AssetType, AssetVisibility, CleanupScopeType } from 'src/enum.js';
-import { CleanupOptions, CleanupRepository } from 'src/repositories/cleanup.repository.js';
+import { AssetType, AssetVisibility, CleanupQueueStatus, CleanupScopeType } from 'src/enum.js';
+import { CleanupOptions, CleanupRepository, GOOGLE_METADATA_KEY } from 'src/repositories/cleanup.repository.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
 import { DB } from 'src/schema/index.js';
 import { BaseService } from 'src/services/base.service.js';
@@ -190,6 +190,52 @@ describe(CleanupRepository.name, () => {
 
       await sut.dequeue([asset.id]);
       expect(await sut.getQueue(user.id)).toEqual([]);
+    });
+  });
+
+  describe('run batch', () => {
+    it('returns pending live assets oldest first with a Google flag', async () => {
+      const { ctx, sut, user, newAsset } = await setup();
+      const first = await newAsset('2020-01-01T00:00:00Z');
+      const second = await newAsset('2020-01-02T00:00:00Z');
+      const trashed = await newAsset('2020-01-03T00:00:00Z');
+      const due = await newAsset('2020-01-04T00:00:00Z');
+      await ctx.newMetadata({ assetId: second.id, key: GOOGLE_METADATA_KEY, value: { id: 'g1' } });
+      await sut.enqueue([first.id]);
+      await sut.enqueue([second.id]);
+      await sut.enqueue([trashed.id, due.id]);
+      await sut.setStatus([due.id], CleanupQueueStatus.Due);
+      await defaultDatabase.updateTable('asset').set({ deletedAt: new Date() }).where('id', '=', trashed.id).execute();
+
+      const batch = await sut.getRunBatch(10);
+      const mine = batch.filter(({ ownerId }) => ownerId === user.id);
+      expect(mine).toEqual([
+        { assetId: first.id, ownerId: user.id, google: false },
+        { assetId: second.id, ownerId: user.id, google: true },
+      ]);
+      expect(await sut.getRunBatch(1)).toHaveLength(1);
+    });
+
+    it('counts failures and fails after three attempts', async () => {
+      const { sut, user, newAsset } = await setup();
+      const asset = await newAsset('2020-01-01T00:00:00Z');
+      await sut.enqueue([asset.id]);
+      await sut.setStatus([asset.id], CleanupQueueStatus.Due);
+
+      await sut.recordFailure(asset.id, 'one');
+      expect(await sut.getQueue(user.id)).toEqual([
+        expect.objectContaining({ status: CleanupQueueStatus.Due, attempts: 1, error: 'one' }),
+      ]);
+      await sut.recordFailure(asset.id, 'two');
+      await sut.recordFailure(asset.id, 'three');
+      expect(await sut.getQueue(user.id, CleanupQueueStatus.Failed)).toEqual([
+        expect.objectContaining({ assetId: asset.id, attempts: 3, error: 'three' }),
+      ]);
+
+      await sut.setStatus([asset.id], CleanupQueueStatus.Pending);
+      expect(await sut.getQueue(user.id, CleanupQueueStatus.Pending)).toEqual([
+        expect.objectContaining({ error: null }),
+      ]);
     });
   });
 });

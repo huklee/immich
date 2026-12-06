@@ -108,3 +108,23 @@ export const mapCleanupQueueItem = (row: CleanupQueueRow) => ({
   queuedAt: new Date(row.queuedAt),
   localDateTime: new Date(row.localDateTime),
 });
+
+export class CleanupQueueResultsDto extends createZodDto(
+  z
+    .object({
+      results: z
+        .array(
+          z
+            .object({
+              assetId: z.uuidv4().describe('Asset ID'),
+              success: z.boolean().describe('Whether the asset was deleted in Google Photos'),
+              error: z.string().max(1000).optional().describe('Why the delete failed'),
+            })
+            .meta({ id: 'CleanupQueueResultItemDto' }),
+        )
+        .min(1)
+        .max(1000)
+        .describe('Results of the Google Photos deletes'),
+    })
+    .meta({ id: 'CleanupQueueResultsDto' }),
+) {}

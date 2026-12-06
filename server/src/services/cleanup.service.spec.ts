@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { AssetType, CleanupScopeType } from 'src/enum.js';
+import { AssetStatus, AssetType, CleanupQueueStatus, CleanupScopeType, JobName, JobStatus } from 'src/enum.js';
 import { CleanupAssetRow } from 'src/repositories/cleanup.repository.js';
 import { CleanupService } from 'src/services/cleanup.service.js';
 import { AuthFactory } from 'test/factories/auth.factory.js';
@@ -164,6 +164,116 @@ describe(CleanupService.name, () => {
 
       const { nextRunAt } = await sut.getQueue(auth, {});
       expect(nextRunAt).toBeNull();
+    });
+  });
+
+  describe('cron', () => {
+    it('registers the cleanup cron from config', () => {
+      mocks.cron.create.mockReturnValue();
+      sut.onConfigInit({ newConfig: { cleanup: { cronExpression: '0 */6 * * *', enabled: true } } } as never);
+      expect(mocks.cron.create).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'cleanupQueue', expression: '0 */6 * * *', start: true }),
+      );
+    });
+
+    it('updates the cron when config changes', () => {
+      mocks.cron.update.mockReturnValue();
+      sut.onConfigUpdate({ newConfig: { cleanup: { cronExpression: '0 3 * * *', enabled: false } } } as never);
+      expect(mocks.cron.update).toHaveBeenCalledWith({ name: 'cleanupQueue', expression: '0 3 * * *', start: false });
+    });
+
+    it('queues a run on demand', async () => {
+      await sut.runNow();
+      expect(mocks.job.queue).toHaveBeenCalledWith({ name: JobName.CleanupQueueRun });
+    });
+  });
+
+  describe('handleQueueRun', () => {
+    const local = { assetId: newUuid(), ownerId: newUuid(), google: false };
+    const google = { assetId: newUuid(), ownerId: newUuid(), google: true };
+
+    beforeEach(() => {
+      mocks.cleanup.getRunBatch.mockResolvedValue([local, google]);
+      mocks.cleanup.setStatus.mockResolvedValue();
+      mocks.cleanup.dequeue.mockResolvedValue();
+      mocks.asset.updateAll.mockResolvedValue();
+    });
+
+    it('skips when disabled', async () => {
+      mocks.systemMetadata.get.mockResolvedValue({ cleanup: { enabled: false } });
+      await expect(sut.handleQueueRun()).resolves.toBe(JobStatus.Skipped);
+      expect(mocks.cleanup.getRunBatch).not.toHaveBeenCalled();
+    });
+
+    it('only marks Google assets due during a dry run', async () => {
+      await expect(sut.handleQueueRun()).resolves.toBe(JobStatus.Success);
+      expect(mocks.cleanup.getRunBatch).toHaveBeenCalledWith(300);
+      expect(mocks.cleanup.setStatus).toHaveBeenCalledWith([google.assetId], CleanupQueueStatus.Due);
+      expect(mocks.asset.updateAll).not.toHaveBeenCalled();
+      expect(mocks.cleanup.dequeue).not.toHaveBeenCalled();
+    });
+
+    it('trashes local assets and leaves Google assets to the sidecar', async () => {
+      mocks.systemMetadata.get.mockResolvedValue({ cleanup: { dryRun: false, runLimit: 10 } });
+
+      await expect(sut.handleQueueRun()).resolves.toBe(JobStatus.Success);
+
+      expect(mocks.cleanup.getRunBatch).toHaveBeenCalledWith(10);
+      expect(mocks.cleanup.setStatus).toHaveBeenCalledWith([google.assetId], CleanupQueueStatus.Due);
+      expect(mocks.asset.updateAll).toHaveBeenCalledWith([local.assetId], {
+        deletedAt: expect.any(Date),
+        status: AssetStatus.Trashed,
+      });
+      expect(mocks.cleanup.dequeue).toHaveBeenCalledWith([local.assetId]);
+      expect(mocks.event.emit).toHaveBeenCalledWith('AssetTrashAll', {
+        assetIds: [local.assetId],
+        userId: local.ownerId,
+      });
+    });
+  });
+
+  describe('reportResults', () => {
+    const ok = newUuid();
+    const bad = newUuid();
+
+    beforeEach(() => {
+      mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([ok, bad]));
+      mocks.cleanup.setStatus.mockResolvedValue();
+      mocks.cleanup.dequeue.mockResolvedValue();
+      mocks.cleanup.recordFailure.mockResolvedValue();
+      mocks.asset.updateAll.mockResolvedValue();
+    });
+
+    const results = [
+      { assetId: ok, success: true },
+      { assetId: bad, success: false, error: 'not found' },
+    ];
+
+    it('requires delete access', async () => {
+      mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set());
+      await expect(sut.reportResults(auth, { results })).rejects.toBeInstanceOf(BadRequestException);
+      expect(mocks.asset.updateAll).not.toHaveBeenCalled();
+    });
+
+    it('returns successes to pending during a dry run', async () => {
+      await sut.reportResults(auth, { results });
+      expect(mocks.cleanup.setStatus).toHaveBeenCalledWith([ok], CleanupQueueStatus.Pending);
+      expect(mocks.asset.updateAll).not.toHaveBeenCalled();
+      expect(mocks.cleanup.recordFailure).toHaveBeenCalledWith(bad, 'not found');
+    });
+
+    it('trashes deleted assets and records failures', async () => {
+      mocks.systemMetadata.get.mockResolvedValue({ cleanup: { dryRun: false } });
+
+      await sut.reportResults(auth, { results });
+
+      expect(mocks.asset.updateAll).toHaveBeenCalledWith([ok], {
+        deletedAt: expect.any(Date),
+        status: AssetStatus.Trashed,
+      });
+      expect(mocks.cleanup.dequeue).toHaveBeenCalledWith([ok]);
+      expect(mocks.cleanup.recordFailure).toHaveBeenCalledWith(bad, 'not found');
+      expect(mocks.cleanup.recordFailure).toHaveBeenCalledTimes(1);
     });
   });
 });

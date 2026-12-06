@@ -1,5 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { CronTime } from 'cron';
+import { ASSET_VISIBILITY_DEPENDENT_PATHS } from 'src/constants.js';
+import { OnEvent, OnJob } from 'src/decorators.js';
 import { BulkIdsDto } from 'src/dtos/asset-ids.response.dto.js';
 import { AuthDto } from 'src/dtos/auth.dto.js';
 import {
@@ -7,13 +9,26 @@ import {
   CleanupDeckResponseDto,
   CleanupQueueQueryDto,
   CleanupQueueResponseDto,
+  CleanupQueueResultsDto,
   CleanupScopeResponseDto,
   mapCleanupAsset,
   mapCleanupQueueItem,
 } from 'src/dtos/cleanup.dto.js';
-import { CleanupScopeType, Permission } from 'src/enum.js';
+import {
+  AssetStatus,
+  CleanupQueueStatus,
+  CleanupScopeType,
+  ImmichWorker,
+  JobName,
+  JobStatus,
+  Permission,
+  QueueName,
+} from 'src/enum.js';
 import { CleanupCursor, CleanupOptions } from 'src/repositories/cleanup.repository.js';
+import type { ArgOf } from 'src/repositories/event.repository.js';
+import { Resource } from 'src/resource-paths.js';
 import { BaseService } from 'src/services/base.service.js';
+import { handlePromiseError } from 'src/utils/misc.js';
 
 const encodeCursor = ({ score, id }: CleanupCursor) => `${score}_${id}`;
 
@@ -30,6 +45,86 @@ const decodeCursor = (cursor?: string): CleanupCursor | undefined => {
 
 @Injectable()
 export class CleanupService extends BaseService {
+  @OnEvent({ name: 'ConfigInit', workers: [ImmichWorker.Microservices] })
+  onConfigInit({ newConfig: { cleanup } }: ArgOf<'ConfigInit'>) {
+    this.cronRepository.create({
+      name: 'cleanupQueue',
+      expression: cleanup.cronExpression,
+      onTick: () => handlePromiseError(this.jobRepository.queue({ name: JobName.CleanupQueueRun }), this.logger),
+      start: cleanup.enabled,
+    });
+  }
+
+  @OnEvent({ name: 'ConfigUpdate', server: true })
+  onConfigUpdate({ newConfig: { cleanup } }: ArgOf<'ConfigUpdate'>) {
+    this.cronRepository.update({ name: 'cleanupQueue', expression: cleanup.cronExpression, start: cleanup.enabled });
+  }
+
+  async runNow(): Promise<void> {
+    await this.jobRepository.queue({ name: JobName.CleanupQueueRun });
+  }
+
+  @OnJob({ name: JobName.CleanupQueueRun, queue: QueueName.BackgroundTask })
+  async handleQueueRun(): Promise<JobStatus> {
+    const { cleanup } = await this.getConfig({ withCache: false });
+    if (!cleanup.enabled) {
+      return JobStatus.Skipped;
+    }
+
+    const batch = await this.cleanupRepository.getRunBatch(cleanup.runLimit);
+    const google = batch.filter((item) => item.google);
+    const local = batch.filter((item) => !item.google);
+
+    await this.cleanupRepository.setStatus(
+      google.map(({ assetId }) => assetId),
+      CleanupQueueStatus.Due,
+    );
+
+    if (cleanup.dryRun) {
+      this.logger.log(
+        `Cleanup dry run: would trash ${local.length} local asset(s), ${google.length} asset(s) wait for Google Photos`,
+      );
+      return JobStatus.Success;
+    }
+
+    await this.trash(local);
+    this.logger.log(`Cleanup run: trashed ${local.length} asset(s), ${google.length} asset(s) wait for Google Photos`);
+    return JobStatus.Success;
+  }
+
+  async reportResults(auth: AuthDto, { results }: CleanupQueueResultsDto): Promise<void> {
+    const ids = results.map(({ assetId }) => assetId);
+    await this.requireAccess({ auth, permission: Permission.AssetDelete, ids });
+
+    const deleted = results.filter(({ success }) => success).map(({ assetId }) => assetId);
+    const { cleanup } = await this.getConfig({ withCache: false });
+    if (cleanup.dryRun) {
+      await this.cleanupRepository.setStatus(deleted, CleanupQueueStatus.Pending);
+    } else {
+      await this.trash(deleted.map((assetId) => ({ assetId, ownerId: auth.user.id })));
+    }
+
+    for (const { assetId, success, error = 'Unknown error' } of results) {
+      if (!success) {
+        await this.cleanupRepository.recordFailure(assetId, error);
+      }
+    }
+  }
+
+  private async trash(items: { assetId: string; ownerId: string }[]) {
+    const byOwner = Map.groupBy(items, ({ ownerId }) => ownerId);
+    for (const [userId, ownerItems] of byOwner) {
+      const assetIds = ownerItems.map(({ assetId }) => assetId);
+      await this.assetRepository.updateAll(assetIds, { deletedAt: new Date(), status: AssetStatus.Trashed });
+      await this.cleanupRepository.dequeue(assetIds);
+      this.resourceRepository.send({
+        userIds: [userId],
+        changed: [Resource.assets(), ...ASSET_VISIBILITY_DEPENDENT_PATHS],
+      });
+      await this.eventRepository.emit('AssetTrashAll', { assetIds, userId });
+    }
+  }
+
   private async getOptions(auth: AuthDto): Promise<CleanupOptions> {
     const { cleanup } = await this.getConfig({ withCache: true });
     return { userId: auth.user.id, weights: cleanup.weights, excludeAlbums: cleanup.excludeAlbums };

@@ -7,6 +7,8 @@ import { DB } from 'src/schema/index.js';
 
 export const KEEP_DECAY = 0.3;
 export const KEEP_HIDE_DAYS = 90;
+export const MAX_DELETE_ATTEMPTS = 3;
+export const GOOGLE_METADATA_KEY = 'gphotos';
 
 export type CleanupWeights = { age: number; burst: number; size: number; duplicate: number };
 
@@ -277,5 +279,49 @@ export class CleanupRepository {
       .$if(!!status, (qb) => qb.where('cleanup_queue.status', '=', status!))
       .orderBy('cleanup_queue.queuedAt')
       .execute() as Promise<CleanupQueueRow[]>;
+  }
+
+  @GenerateSql({ params: [300] })
+  getRunBatch(limit: number) {
+    return this.db
+      .selectFrom('cleanup_queue')
+      .innerJoin('asset', 'asset.id', 'cleanup_queue.assetId')
+      .select(['cleanup_queue.assetId', 'asset.ownerId'])
+      .select((eb) =>
+        eb
+          .exists(
+            eb
+              .selectFrom('asset_metadata')
+              .whereRef('asset_metadata.assetId', '=', 'asset.id')
+              .where('asset_metadata.key', '=', GOOGLE_METADATA_KEY),
+          )
+          .as('google'),
+      )
+      .where('cleanup_queue.status', '=', CleanupQueueStatus.Pending)
+      .where('asset.deletedAt', 'is', null)
+      .orderBy('cleanup_queue.queuedAt')
+      .limit(limit)
+      .execute();
+  }
+
+  @GenerateSql({ params: [[DummyValue.UUID], CleanupQueueStatus.Due] })
+  async setStatus(assetIds: string[], status: CleanupQueueStatus) {
+    if (assetIds.length === 0) {
+      return;
+    }
+    await this.db.updateTable('cleanup_queue').set({ status, error: null }).where('assetId', 'in', assetIds).execute();
+  }
+
+  @GenerateSql({ params: [DummyValue.UUID, DummyValue.STRING] })
+  async recordFailure(assetId: string, error: string) {
+    await this.db
+      .updateTable('cleanup_queue')
+      .set((eb) => ({
+        attempts: eb('attempts', '+', 1),
+        error,
+        status: sql<CleanupQueueStatus>`case when "attempts" + 1 >= ${MAX_DELETE_ATTEMPTS} then ${CleanupQueueStatus.Failed} else ${CleanupQueueStatus.Due} end`,
+      }))
+      .where('assetId', '=', assetId)
+      .execute();
   }
 }

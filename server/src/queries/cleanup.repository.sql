@@ -445,3 +445,46 @@ where
   "asset"."ownerId" = $1
 order by
   "cleanup_queue"."queuedAt"
+
+-- CleanupRepository.getRunBatch
+select
+  "cleanup_queue"."assetId",
+  "asset"."ownerId",
+  exists (
+    select
+    from
+      "asset_metadata"
+    where
+      "asset_metadata"."assetId" = "asset"."id"
+      and "asset_metadata"."key" = $1
+  ) as "google"
+from
+  "cleanup_queue"
+  inner join "asset" on "asset"."id" = "cleanup_queue"."assetId"
+where
+  "cleanup_queue"."status" = $2
+  and "asset"."deletedAt" is null
+order by
+  "cleanup_queue"."queuedAt"
+limit
+  $3
+
+-- CleanupRepository.setStatus
+update "cleanup_queue"
+set
+  "status" = $1,
+  "error" = $2
+where
+  "assetId" in ($3)
+
+-- CleanupRepository.recordFailure
+update "cleanup_queue"
+set
+  "attempts" = "attempts" + $1,
+  "error" = $2,
+  "status" = case
+    when "attempts" + 1 >= $3 then $4
+    else $5
+  end
+where
+  "assetId" = $6
