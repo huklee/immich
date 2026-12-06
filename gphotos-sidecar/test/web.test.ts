@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import { createServer, type IncomingMessage, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { after, before, describe, it } from 'node:test';
+import { createAuthorizer, isSameOrigin, readCookie, startWeb, stripPrefix } from '../src/web.ts';
+
+const listen = async (server: Server) => {
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+};
+
+const fakeReq = (headers: Record<string, string>) => ({ headers }) as unknown as IncomingMessage;
+
+const startFakeUsers = async () => {
+  const calls: string[] = [];
+  const server = createServer((req, res) => {
+    const token = readCookie(req.headers.cookie, 'immich_access_token') ?? '';
+    calls.push(token);
+    if (req.url !== '/api/users/me' || !token.startsWith('valid')) {
+      res.writeHead(401).end();
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ isAdmin: token === 'valid-admin' }));
+  });
+  return { url: await listen(server), calls, close: () => server.close() };
+};
+
+describe('web helpers', () => {
+  it('strips the /gphotos mount path', () => {
+    assert.equal(stripPrefix('/gphotos'), '/');
+    assert.equal(stripPrefix('/gphotos/'), '/');
+    assert.equal(stripPrefix('/gphotos/status?x=1'), '/status');
+    assert.equal(stripPrefix('/sync'), '/sync');
+    assert.equal(stripPrefix('/gphotosx'), '/gphotosx');
+  });
+
+  it('reads one cookie out of a header', () => {
+    assert.equal(readCookie('a=1; immich_access_token=tok; b=2', 'immich_access_token'), 'tok');
+    assert.equal(readCookie(undefined, 'immich_access_token'), undefined);
+  });
+
+  it('accepts only same-origin requests, honouring a proxy host', () => {
+    assert.equal(isSameOrigin(fakeReq({ origin: 'https://box.example:8456', host: 'box.example:8456' })), true);
+    assert.equal(isSameOrigin(fakeReq({ origin: 'https://box.example:8456', host: '127.0.0.1:58457', 'x-forwarded-host': 'box.example:8456' })), true);
+    assert.equal(isSameOrigin(fakeReq({ origin: 'https://evil.example', host: 'box.example:8456' })), false);
+    assert.equal(isSameOrigin(fakeReq({ host: 'box.example:8456' })), false);
+  });
+
+  it('lets only Immich admins in and caches the answer', async () => {
+    const users = await startFakeUsers();
+    try {
+      const authorize = createAuthorizer(users.url);
+      assert.equal(await authorize(fakeReq({})), false);
+      assert.equal(await authorize(fakeReq({ cookie: 'immich_access_token=bogus' })), false);
+      assert.equal(await authorize(fakeReq({ cookie: 'immich_access_token=valid-user' })), false);
+      assert.equal(await authorize(fakeReq({ cookie: 'immich_access_token=valid-admin' })), true);
+      assert.equal(await authorize(fakeReq({ cookie: 'immich_access_token=valid-admin' })), true);
+      assert.equal(users.calls.filter((token) => token === 'valid-admin').length, 1);
+    } finally {
+      users.close();
+    }
+  });
+});
+
+describe('status page server', () => {
+  let users: Awaited<ReturnType<typeof startFakeUsers>>;
+  let web: Server;
+  let url: string;
+  let synced = 0;
+
+  before(async () => {
+    users = await startFakeUsers();
+    web = await startWeb({
+      port: 0,
+      immichUrl: users.url,
+      status: () => ({ imported: 3, syncing: false }),
+      checkLogin: async () => true,
+      sync: () => void synced++,
+    });
+    url = `http://127.0.0.1:${(web.address() as AddressInfo).port}/gphotos`;
+  });
+
+  after(() => {
+    web.close();
+    users.close();
+  });
+
+  const admin = { cookie: 'immich_access_token=valid-admin' };
+  const post = (path: string, origin = new URL(url).origin) => fetch(`${url}/${path}`, { method: 'POST', headers: { ...admin, origin } });
+
+  it('refuses visitors without an admin session', async () => {
+    assert.equal((await fetch(`${url}/`)).status, 401);
+    assert.equal((await fetch(`${url}/status`, { headers: { cookie: 'immich_access_token=valid-user' } })).status, 401);
+    const page = await fetch(`${url}/`, { headers: admin });
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /node src\/main\.ts login/);
+  });
+
+  it('serves the status as JSON', async () => {
+    assert.deepEqual(await (await fetch(`${url}/status`, { headers: admin })).json(), { imported: 3, syncing: false });
+  });
+
+  it('refuses cross-origin posts and runs check and sync otherwise', async () => {
+    assert.equal((await post('sync', 'https://evil.example')).status, 403);
+    assert.equal(synced, 0);
+    assert.equal((await post('sync')).status, 202);
+    assert.equal(synced, 1);
+    assert.deepEqual(await (await post('check')).json(), { loggedIn: true });
+  });
+
+  it('has no screen relay routes', async () => {
+    assert.equal((await post('open')).status, 404);
+    assert.equal((await post('input')).status, 404);
+    assert.equal((await fetch(`${url}/events`, { headers: admin })).status, 404);
+  });
+});

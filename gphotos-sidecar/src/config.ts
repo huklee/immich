@@ -15,7 +15,7 @@ export type Config = {
   maxConsecutiveFailures: number;
   chromePath: string;
   cdpPort: number;
-  remotePort: number;
+  webPort: number;
 };
 
 export const dataDir = process.env.GPHOTOS_SIDECAR_DIR ?? join(homedir(), 'Library', 'Application Support', 'gphotos-sidecar');
@@ -41,7 +41,7 @@ export const defaults: Config = {
   maxConsecutiveFailures: 5,
   chromePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   cdpPort: 9333,
-  remotePort: 58457,
+  webPort: 58457,
 };
 
 export const loadConfig = (): Config => {
