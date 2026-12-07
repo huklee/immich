@@ -506,9 +506,6 @@ update "cleanup_queue"
 set
   "attempts" = "attempts" + $1,
   "error" = $2,
-  "status" = case
-    when "attempts" + 1 >= $3 then $4
-    else $5
-  end
+  "status" = $3
 where
-  "assetId" = $6
+  "assetId" = $4

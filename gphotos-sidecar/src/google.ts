@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import type { Page } from 'playwright-core';
 import { parseItem, selectors, shortcuts, urls, type TimelineItem } from './selectors.ts';
 
+export class NotFoundError extends Error {}
+
 export class LoginRequiredError extends Error {
   constructor() {
     super('Google login required');
@@ -166,7 +168,7 @@ export class GooglePhotos {
 
   async delete(id: string) {
     if (!(await this.exists(id))) {
-      throw new Error(`Google item ${id} not found`);
+      throw new NotFoundError(`Google item ${id} not found`);
     }
     await this.page.keyboard.press(shortcuts.delete);
     const confirm = this.page.locator(selectors.confirmDelete).first();

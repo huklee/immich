@@ -32,6 +32,7 @@ tmux new -d -s gphotos-sidecar -c ~/Work/immich/gphotos-sidecar 'node src/main.t
 - 흐름: 대기열 → 서버 실행 시 Google 연결된 항목은 "Google 대기"(due) → 사이드카 daemon이 10분마다(동기화 중이면 배치 사이마다) Google에서 휴지통 이동 → 성공 보고 시 Immich 휴지통. 사이드카는 `daemon`만 실행(가져오기 이어하기·상태 화면·삭제 처리 모두 포함)
 - `cleanup.dryRun` 기본 켜짐: 아무것도 지우지 않고 로그만. 끄기: 삭제 대기열 화면(`/cleanup/queue`)의 "Dry run" 스위치(관리자, 확인 창) 또는 관리자 설정 API의 `cleanup.dryRun=false`
 - 즉시 실행(관리자): 삭제 대기열 화면의 "Delete now" 버튼(확인 창 후 실행, 체크박스로 고르면 그 항목만 "Delete N now") 또는 `POST /api/cleanup/run`. Google 연결 항목은 사이드카가 다음 확인(최대 10분) 때부터 1장씩 처리(장당 약 10~15초, 141장에 약 35분)
+- 실패: 사진마다 최대 5회 재시도, 그래도 안 되면(또는 로그인 끊김·중단) "Queued"로 돌아가고 오류 문구 표시 → 다음 실행이나 Delete now로 다시 시도
 - 진행상황: 삭제 대기열 화면 상단에 "N items left"가 표시되고 5초마다 갱신(사이드카가 1장마다 보고)
 - 복구: Immich 휴지통 30일, Google Photos 휴지통 60일
 
