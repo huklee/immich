@@ -1,13 +1,14 @@
 <script lang="ts">
   import UserPageLayout from '#lib/components/layouts/UserPageLayout.svelte';
-  import { dequeueCleanupMutation, getCleanupQueueQuery } from '#lib/queries/cleanup.query.ts';
+  import { authManager } from '#lib/managers/auth-manager.svelte.ts';
+  import { dequeueCleanupMutation, getCleanupQueueQuery, runCleanupMutation } from '#lib/queries/cleanup.query.ts';
   import { createPreloadedQuery, executeMutation } from '#lib/queries/client.ts';
   import { Route } from '#lib/route.ts';
   import { getAssetMediaUrl } from '#lib/utils.ts';
   import { getByteUnitString } from '#lib/utils/byte-units.ts';
   import { AssetMediaSize, CleanupQueueStatus } from '@immich/sdk';
   import { Alert, Button, IconButton, Text } from '@immich/ui';
-  import { mdiArrowLeft, mdiClose } from '@mdi/js';
+  import { mdiArrowLeft, mdiClose, mdiDeleteForeverOutline } from '@mdi/js';
   import { DateTime } from 'luxon';
   import { locale, t } from 'svelte-i18n';
   import type { PageData } from './$types';
@@ -34,11 +35,28 @@
       .toLocaleString(format);
 
   const cancel = (ids: string[]) => executeMutation(dequeueCleanupMutation, [{ bulkIdsDto: { ids } }]);
+
+  // Starts the same run the schedule does; Google-linked items are deleted by the sidecar on its next poll.
+  const deleteNow = () =>
+    executeMutation(runCleanupMutation, [], {
+      confirm: {
+        title: $t('cleanup_delete_now'),
+        prompt: $t('cleanup_delete_now_confirmation', { values: { count: items.length } }),
+        confirmText: $t('delete'),
+        confirmColor: 'danger',
+        icon: mdiDeleteForeverOutline,
+      },
+    });
 </script>
 
 <UserPageLayout title={data.meta.title}>
   {#snippet buttons()}
     <div class="flex items-center gap-1">
+      {#if items.length > 0 && authManager.user.isAdmin}
+        <Button size="small" color="danger" leadingIcon={mdiDeleteForeverOutline} onclick={deleteNow}>
+          {$t('cleanup_delete_now')}
+        </Button>
+      {/if}
       {#if items.length > 0}
         <Button size="small" variant="ghost" color="danger" onclick={() => cancel(items.map(({ assetId }) => assetId))}>
           {$t('cleanup_cancel_all')}

@@ -59,3 +59,36 @@ test('shows an empty queue', async ({ render }) => {
   await render(Page, load);
   await expect.element(page.getByText('cleanup_queue_empty')).toBeVisible();
 });
+
+test('deletes now after confirmation', async ({ api, app, render, settle }) => {
+  api.on({ getCleanupQueue: () => ({ json: { items: [item(a)], nextRunAt: null, dryRun: false } }) });
+
+  await render(Page, load);
+
+  await page.getByRole('button', { name: 'cleanup_delete_now' }).click();
+  await app.cancelButton.click();
+  await settle();
+  expect(api.runCleanup).not.toHaveBeenCalled();
+
+  api.on({
+    getCleanupQueue: () => ({
+      json: { items: [item(a, { status: CleanupQueueStatus.Due })], nextRunAt: null, dryRun: false },
+    }),
+  });
+  await page.getByRole('button', { name: 'cleanup_delete_now' }).click();
+  await app.dialogButton('delete').click();
+  await settle();
+  expect(api.runCleanup).toHaveBeenCalled();
+  expect(api.dequeueCleanupAssets).not.toHaveBeenCalled();
+  await expect.element(page.getByText('cleanup_queue_status_due', { exact: false })).toBeVisible();
+});
+
+test('hides delete now from non-admins', async ({ api, data, render }) => {
+  data.user.isAdmin = false;
+  api.on({ getCleanupQueue: () => ({ json: { items: [item(a)], nextRunAt: null, dryRun: false } }) });
+
+  await render(Page, load);
+
+  await expect.element(page.getByTestId('cleanup-queue-item')).toBeVisible();
+  await expect.element(page.getByRole('button', { name: 'cleanup_delete_now' })).not.toBeInTheDocument();
+});
