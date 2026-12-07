@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { SyncRange } from './state.ts';
 import { parseRange } from './sync.ts';
@@ -5,6 +6,9 @@ import type { MonthStat } from './treemap.ts';
 import { webPage } from './web-page.ts';
 
 export const PREFIX = '/gphotos';
+
+// Immich's own UI font, read from the web app sources in this repo.
+const FONT = new URL('../../web/src/lib/assets/fonts/GoogleSans/GoogleSans.ttf', import.meta.url);
 
 export type WebDeps = {
   port: number;
@@ -106,6 +110,12 @@ export const startWeb = async (deps: WebDeps): Promise<Server> => {
       switch (route) {
         case 'GET /': {
           send(res, 200, webPage, 'text/html; charset=utf-8');
+          return;
+        }
+        case 'GET /fonts/GoogleSans.ttf': {
+          const font = await readFile(FONT).catch(() => undefined);
+          res.writeHead(font ? 200 : 404, { 'content-type': 'font/ttf', 'cache-control': 'private, max-age=604800' });
+          res.end(font);
           return;
         }
         case 'GET /status': {

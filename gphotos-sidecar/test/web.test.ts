@@ -146,6 +146,14 @@ describe('status page server', () => {
     assert.match(await (await fetch(`${url}/`, { headers: admin })).text(), /function squarify\(values\s*,/);
   });
 
+  it('serves the Immich UI font to admins', async () => {
+    assert.equal((await fetch(`${url}/fonts/GoogleSans.ttf`)).status, 401);
+    const font = await fetch(`${url}/fonts/GoogleSans.ttf`, { headers: admin });
+    assert.equal(font.status, 200);
+    assert.equal(font.headers.get('content-type'), 'font/ttf');
+    assert.ok((await font.arrayBuffer()).byteLength > 100_000);
+  });
+
   it('has no screen relay routes', async () => {
     assert.equal((await post('open')).status, 404);
     assert.equal((await post('input')).status, 404);
