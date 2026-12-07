@@ -1,5 +1,5 @@
 import { Route } from '#lib/route.ts';
-import { test } from '#test/unit/fixtures.ts';
+import { test, type Fixtures } from '#test/unit/fixtures.ts';
 import { AssetTypeEnum, CleanupScopeType, type CleanupAssetDto, type CleanupCardDto } from '@immich/sdk';
 import { expect } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -131,7 +131,7 @@ const groupOf = (...members: string[]): CleanupCardDto => ({
   assets: members.map((id, i) => asset(id, { duplicateId: ids.group, duplicate: i === 0 ? 0 : 1 })),
 });
 
-type Context = Parameters<Parameters<typeof test>[1]>[0];
+type Context = Pick<Fixtures, 'api' | 'router' | 'render' | 'settle'>;
 
 const openGroup = async ({ api, router, render, settle }: Context, card: CleanupCardDto) => {
   api.on({ getCleanupDeck: () => ({ json: { cards: [card], nextCursor: null } }) });
@@ -148,7 +148,7 @@ test('a group starts with only the recommended copy kept and keeps the selection
   render,
   settle,
 }) => {
-  await openGroup({ api, router, render, settle } as Context, groupOf(ids.a, ids.b, ids.c));
+  await openGroup({ api, router, render, settle }, groupOf(ids.a, ids.b, ids.c));
 
   const copies = page.getByTestId('cleanup-group-asset');
   await expect.element(copies.nth(0)).toHaveAttribute('aria-pressed', 'true');
@@ -176,7 +176,7 @@ test('keep selected is only offered when some copies are kept and some deleted',
   render,
   settle,
 }) => {
-  await openGroup({ api, router, render, settle } as Context, groupOf(ids.a, ids.b));
+  await openGroup({ api, router, render, settle }, groupOf(ids.a, ids.b));
 
   await expect.element(button('cleanup_group_keep_selected')).toBeEnabled();
   await button('cleanup_group_select_all').click();
@@ -216,7 +216,7 @@ const firstHelpSection = () =>
   document.querySelector<HTMLElement>('[data-testid="cleanup-help"] section')?.dataset.testid;
 
 test('the help button explains the group choices first on a group card', async ({ api, router, render, settle }) => {
-  await openGroup({ api, router, render, settle } as Context, groupOf(ids.a, ids.b));
+  await openGroup({ api, router, render, settle }, groupOf(ids.a, ids.b));
   await page.getByTestId('cleanup-help-button').click();
   await expect.element(page.getByText('cleanup_help_group_delete_all_detail')).toBeVisible();
   expect(firstHelpSection()).toBe('cleanup-help-group');

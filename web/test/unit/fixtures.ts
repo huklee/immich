@@ -6,7 +6,7 @@ import { Mock } from '#test/unit/mocks/mock.ts';
 import type { MockRouter } from '#test/unit/mocks/router.ts';
 import { test as base } from 'vitest';
 
-type Fixtures = {
+export type Fixtures = {
   mock: Mock;
   data: MockData;
   api: Mock['api'];
