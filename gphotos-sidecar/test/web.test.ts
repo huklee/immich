@@ -84,6 +84,7 @@ describe('status page server', () => {
         return true;
       },
       preview: async (range) => (range.to ? 2 : 7),
+      stats: async () => [{ month: '2025-03', count: 2, bytes: 125, google: 1 }],
     });
     url = `http://127.0.0.1:${(web.address() as AddressInfo).port}/gphotos`;
   });
@@ -137,6 +138,12 @@ describe('status page server', () => {
     assert.equal((await post('sync', origin, { from: '2025-01-01' })).status, 409);
     busy = false;
     assert.equal(syncs.length, 1);
+  });
+
+  it('serves monthly stats to admins only and ships the treemap layout in the page', async () => {
+    assert.equal((await fetch(`${url}/stats`)).status, 401);
+    assert.deepEqual(await (await fetch(`${url}/stats`, { headers: admin })).json(), [{ month: '2025-03', count: 2, bytes: 125, google: 1 }]);
+    assert.match(await (await fetch(`${url}/`, { headers: admin })).text(), /function squarify\(values\s*,/);
   });
 
   it('has no screen relay routes', async () => {

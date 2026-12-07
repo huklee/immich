@@ -50,18 +50,34 @@ export class Immich {
   }
 
   // Ids of live (not trashed) assets taken before/after a moment, across all pages.
-  async searchTaken(filter: { takenBefore?: Date; takenAfter?: Date }) {
-    const ids: string[] = [];
+  private async searchAll<T>(body: Record<string, unknown>) {
+    const items: T[] = [];
     for (let page: number | null = 1; page; ) {
-      const { assets } = await this.request<{ assets: { items: { id: string }[]; nextPage: string | null } }>(
-        'POST',
-        '/search/metadata',
-        { takenBefore: filter.takenBefore?.toISOString(), takenAfter: filter.takenAfter?.toISOString(), size: 1000, page },
-      );
-      ids.push(...assets.items.map(({ id }) => id));
+      const { assets } = await this.request<{ assets: { items: T[]; nextPage: string | null } }>('POST', '/search/metadata', {
+        ...body,
+        size: 1000,
+        page,
+      });
+      items.push(...assets.items);
       page = assets.nextPage ? Number(assets.nextPage) : null;
     }
-    return ids;
+    return items;
+  }
+
+  async searchTaken(filter: { takenBefore?: Date; takenAfter?: Date }) {
+    const items = await this.searchAll<{ id: string }>({
+      takenBefore: filter.takenBefore?.toISOString(),
+      takenAfter: filter.takenAfter?.toISOString(),
+    });
+    return items.map(({ id }) => id);
+  }
+
+  /** Every non-trashed asset with its taken date and original file size. */
+  async assetSizes() {
+    const items = await this.searchAll<{ id: string; fileCreatedAt: string; exifInfo?: { fileSizeInByte?: number } }>({
+      withExif: true,
+    });
+    return items.map(({ id, fileCreatedAt, exifInfo }) => ({ id, takenAt: fileCreatedAt, bytes: exifInfo?.fileSizeInByte ?? 0 }));
   }
 
   trash(ids: string[]) {
