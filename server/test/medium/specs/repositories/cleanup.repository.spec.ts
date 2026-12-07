@@ -216,26 +216,21 @@ describe(CleanupRepository.name, () => {
       expect(await sut.getRunBatch(1)).toHaveLength(1);
     });
 
-    it('counts failures and fails after three attempts', async () => {
+    it('returns a failed item to the queue with its error, ready for the next run', async () => {
       const { sut, user, newAsset } = await setup();
       const asset = await newAsset('2020-01-01T00:00:00Z');
       await sut.enqueue([asset.id]);
       await sut.setStatus([asset.id], CleanupQueueStatus.Due);
 
       await sut.recordFailure(asset.id, 'one');
-      expect(await sut.getQueue(user.id)).toEqual([
-        expect.objectContaining({ status: CleanupQueueStatus.Due, attempts: 1, error: 'one' }),
-      ]);
       await sut.recordFailure(asset.id, 'two');
-      await sut.recordFailure(asset.id, 'three');
-      expect(await sut.getQueue(user.id, CleanupQueueStatus.Failed)).toEqual([
-        expect.objectContaining({ assetId: asset.id, attempts: 3, error: 'three' }),
+      expect(await sut.getQueue(user.id)).toEqual([
+        expect.objectContaining({ status: CleanupQueueStatus.Pending, attempts: 2, error: 'two' }),
       ]);
+      expect(await sut.getRunBatch(10, [asset.id])).toEqual([expect.objectContaining({ assetId: asset.id })]);
 
-      await sut.setStatus([asset.id], CleanupQueueStatus.Pending);
-      expect(await sut.getQueue(user.id, CleanupQueueStatus.Pending)).toEqual([
-        expect.objectContaining({ error: null }),
-      ]);
+      await sut.setStatus([asset.id], CleanupQueueStatus.Due);
+      expect(await sut.getQueue(user.id, CleanupQueueStatus.Due)).toEqual([expect.objectContaining({ error: null })]);
     });
   });
 });

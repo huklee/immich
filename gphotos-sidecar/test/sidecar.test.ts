@@ -7,7 +7,7 @@ import { chromium, type Browser } from 'playwright-core';
 import { serialize } from '../src/chrome.ts';
 import { deleteDue } from '../src/cleanup.ts';
 import { defaults, syncCutoff } from '../src/config.ts';
-import { GooglePhotos } from '../src/google.ts';
+import { GooglePhotos, LoginRequiredError } from '../src/google.ts';
 import { Immich } from '../src/immich.ts';
 import { parseItem, urls } from '../src/selectors.ts';
 import type { State } from '../src/state.ts';
@@ -291,7 +291,89 @@ describe('sidecar against fake Google Photos and Immich', () => {
       const summary = await deleteDue({ google: t.driver, immich: t.client, state: t.state, log: () => {}, maxConsecutiveFailures: 2 });
 
       assert.equal(summary.stopped, true);
-      assert.equal(t.immich.state.results.length, 2);
+      assert.equal(t.immich.state.results.length, 3);
+      assert.deepEqual(t.immich.state.results[2], {
+        assetId: 'a3',
+        success: false,
+        error: 'Not deleted: Stopped after repeated failures',
+      });
+    } finally {
+      await t.close();
+    }
+  });
+
+  it('retries a flaky delete up to the attempt limit', async () => {
+    const t = await setup();
+    try {
+      t.state.imported = { new1: 'asset-a', live2: 'asset-b' };
+      t.immich.state.due = ['asset-a', 'asset-b'].map((assetId) => ({ assetId, originalFileName: assetId }));
+      const calls: Record<string, number> = {};
+      const google = Object.assign(Object.create(t.driver), {
+        delete: async (id: string) => {
+          calls[id] = (calls[id] ?? 0) + 1;
+          // new1 recovers on the 3rd try; live2 never does
+          if (id === 'live2' || calls[id] < 3) {
+            throw new Error('timeout');
+          }
+          return t.driver.delete(id);
+        },
+      });
+
+      const summary = await deleteDue({ google, immich: t.client, state: t.state, log: () => {}, maxConsecutiveFailures: 5, attempts: 5, retryDelayMs: 0 });
+
+      assert.deepEqual(calls, { new1: 3, live2: 5 });
+      assert.deepEqual(summary, { dryRun: false, ok: 1, failed: 1, stopped: false });
+      assert.deepEqual(t.google.state.deleted, ['new1']);
+      assert.deepEqual(t.immich.state.results, [
+        { assetId: 'asset-a', success: true },
+        { assetId: 'asset-b', success: false, error: 'Failed after 5 attempts: Error: timeout' },
+      ]);
+    } finally {
+      await t.close();
+    }
+  });
+
+  it('counts a delete that went through before timing out as done', async () => {
+    const t = await setup();
+    try {
+      t.state.imported = { new1: 'asset-a' };
+      t.immich.state.due = [{ assetId: 'asset-a', originalFileName: 'a.jpg' }];
+      let first = true;
+      const google = Object.assign(Object.create(t.driver), {
+        delete: async (id: string) => {
+          await t.driver.delete(id);
+          if (first) {
+            first = false;
+            throw new Error('timeout after confirm');
+          }
+        },
+      });
+
+      await deleteDue({ google, immich: t.client, state: t.state, log: () => {}, maxConsecutiveFailures: 5, retryDelayMs: 0 });
+
+      assert.deepEqual(t.immich.state.results, [{ assetId: 'asset-a', success: true }]);
+    } finally {
+      await t.close();
+    }
+  });
+
+  it('hands every unfinished item back when the Google login is lost', async () => {
+    const t = await setup();
+    try {
+      t.state.imported = { new1: 'asset-a', live2: 'asset-b' };
+      t.immich.state.due = ['asset-a', 'asset-b'].map((assetId) => ({ assetId, originalFileName: assetId }));
+      t.google.state.loggedIn = false;
+
+      await assert.rejects(
+        deleteDue({ google: t.driver, immich: t.client, state: t.state, log: () => {}, maxConsecutiveFailures: 5, retryDelayMs: 0 }),
+        LoginRequiredError,
+      );
+
+      assert.deepEqual(t.google.state.deleted, []);
+      assert.deepEqual(
+        t.immich.state.results,
+        ['asset-a', 'asset-b'].map((assetId) => ({ assetId, success: false, error: 'Not deleted: Google login required' })),
+      );
     } finally {
       await t.close();
     }

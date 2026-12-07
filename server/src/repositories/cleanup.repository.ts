@@ -7,7 +7,6 @@ import { DB } from 'src/schema/index.js';
 
 export const KEEP_DECAY = 0.3;
 export const KEEP_HIDE_DAYS = 90;
-export const MAX_DELETE_ATTEMPTS = 3;
 export const GOOGLE_METADATA_KEY = 'gphotos';
 
 export type CleanupWeights = { age: number; burst: number; size: number; duplicate: number };
@@ -320,7 +319,8 @@ export class CleanupRepository {
       .set((eb) => ({
         attempts: eb('attempts', '+', 1),
         error,
-        status: sql<CleanupQueueStatus>`case when "attempts" + 1 >= ${MAX_DELETE_ATTEMPTS} then ${CleanupQueueStatus.Failed} else ${CleanupQueueStatus.Due} end`,
+        // Back to the queue; the next run (or Delete now) tries again.
+        status: CleanupQueueStatus.Pending,
       }))
       .where('assetId', '=', assetId)
       .execute();
