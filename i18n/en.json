@@ -768,7 +768,7 @@
   "cleanup_confirm_prompt_title": "Remove from this device?",
   "cleanup_day_count": "{count, plural, one {# photo} other {# photos}} that day",
   "cleanup_delete_now": "Delete now",
-  "cleanup_delete_now_confirmation": "Delete the {count, plural, one {# queued item} other {# queued items}} now instead of waiting for the next run? Items linked to Google Photos are also deleted there within a few minutes.",
+  "cleanup_delete_now_confirmation": "Delete the {count, plural, one {# queued item} other {# queued items}} now instead of waiting for the next run? Items linked to Google Photos are then deleted there one by one, which can take a while.",
   "cleanup_delete_now_started": "Deletion started",
   "cleanup_delete_others": "Delete the others",
   "cleanup_deleted_assets": "Moved {count} assets to device trash",
