@@ -1,16 +1,18 @@
 <script lang="ts">
   import UserPageLayout from '#lib/components/layouts/UserPageLayout.svelte';
+  import CleanupHelpModal from '#lib/modals/CleanupHelpModal.svelte';
   import { getCleanupScopesQuery } from '#lib/queries/cleanup.query.ts';
   import { createPreloadedQuery } from '#lib/queries/client.ts';
   import { Route } from '#lib/route.ts';
   import { getByteUnitString } from '#lib/utils/byte-units.ts';
   import { CleanupScopeType, type CleanupScopeResponseDto } from '@immich/sdk';
-  import { Button, Icon, Text } from '@immich/ui';
+  import { Button, Icon, IconButton, Text, modalManager } from '@immich/ui';
   import {
     mdiCalendarAlert,
     mdiCalendarClock,
     mdiContentDuplicate,
     mdiGoogle,
+    mdiHelpCircleOutline,
     mdiTrayFull,
     mdiVideoBox,
   } from '@mdi/js';
@@ -95,6 +97,16 @@
       <Button href={Route.cleanupQueue()} size="small" variant="ghost" color="secondary" leadingIcon={mdiTrayFull}>
         {$t('cleanup_queue')}
       </Button>
+      <IconButton
+        icon={mdiHelpCircleOutline}
+        aria-label={$t('cleanup_help')}
+        shape="round"
+        size="small"
+        variant="ghost"
+        color="secondary"
+        onclick={() => modalManager.show(CleanupHelpModal, { focus: 'start' })}
+        data-testid="cleanup-help-button"
+      />
     {/snippet}
 
     <div class="m-auto flex w-full max-w-xl flex-col gap-4 py-5">

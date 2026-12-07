@@ -1,7 +1,7 @@
 import { test } from '#test/unit/fixtures.ts';
 import { AssetTypeEnum, CleanupQueueStatus, type CleanupQueueItemDto } from '@immich/sdk';
 import { expect } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import Page from './+page.svelte';
 import { load } from './+page.ts';
 
@@ -193,4 +193,14 @@ test('hides the dry run switch from non-admins', async ({ api, data, render }) =
 
   await expect.element(page.getByText('cleanup_dry_run_notice')).toBeVisible();
   await expect.element(page.getByRole('switch')).not.toBeInTheDocument();
+});
+
+test('the help button explains the queue first', async ({ render }) => {
+  await render(Page, load);
+  await page.getByTestId('cleanup-help-button').click();
+  await expect.element(page.getByText('cleanup_help_queue_retry_detail')).toBeVisible();
+  expect(document.querySelector<HTMLElement>('[data-testid="cleanup-help"] section')?.dataset.testid).toBe(
+    'cleanup-help-queue',
+  );
+  await userEvent.keyboard('{Escape}');
 });

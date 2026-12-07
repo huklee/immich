@@ -1,6 +1,7 @@
 <script lang="ts">
   import UserPageLayout from '#lib/components/layouts/UserPageLayout.svelte';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
+  import CleanupHelpModal from '#lib/modals/CleanupHelpModal.svelte';
   import { dequeueCleanupMutation, getCleanupQueueQuery, runCleanupMutation } from '#lib/queries/cleanup.query.ts';
   import { createPreloadedQuery, executeMutation, queryClient } from '#lib/queries/client.ts';
   import { updateAdminConfigMutation } from '#lib/queries/config-admin.query.ts';
@@ -10,7 +11,7 @@
   import { getByteUnitString } from '#lib/utils/byte-units.ts';
   import { AssetMediaSize, CleanupQueueStatus, getAdminConfig } from '@immich/sdk';
   import { Alert, Button, Checkbox, IconButton, Switch, Text, modalManager } from '@immich/ui';
-  import { mdiArrowLeft, mdiClose, mdiDeleteForeverOutline } from '@mdi/js';
+  import { mdiArrowLeft, mdiClose, mdiDeleteForeverOutline, mdiHelpCircleOutline } from '@mdi/js';
   import { DateTime } from 'luxon';
   import { locale, t } from 'svelte-i18n';
   import { SvelteSet } from 'svelte/reactivity';
@@ -112,6 +113,16 @@
           {$t('cleanup_cancel_all')}
         </Button>
       {/if}
+      <IconButton
+        icon={mdiHelpCircleOutline}
+        aria-label={$t('cleanup_help')}
+        shape="round"
+        size="small"
+        variant="ghost"
+        color="secondary"
+        onclick={() => modalManager.show(CleanupHelpModal, { focus: 'queue' })}
+        data-testid="cleanup-help-button"
+      />
       <Button href={Route.cleanup()} size="small" variant="ghost" color="secondary" leadingIcon={mdiArrowLeft}>
         {$t('back')}
       </Button>

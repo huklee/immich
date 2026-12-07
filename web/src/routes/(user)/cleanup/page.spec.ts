@@ -28,7 +28,9 @@ const ids = {
   a: '00000000-0000-4000-8000-00000000000a',
   b: '00000000-0000-4000-8000-00000000000b',
   c: '00000000-0000-4000-8000-00000000000c',
+  d: '00000000-0000-4000-8000-00000000000d',
   group: '00000000-0000-4000-8000-0000000000ff',
+  other: '00000000-0000-4000-8000-0000000000ee',
 };
 
 const single = (id: string): CleanupCardDto => ({ duplicateId: null, keepAssetId: null, assets: [asset(id)] });
@@ -123,26 +125,110 @@ test('loads the next page with the cursor', async ({ api, router, render, settle
   await expect.element(page.getByTestId('cleanup-card')).toHaveAccessibleName(`${ids.c}.jpg`);
 });
 
-test('a group card keeps the chosen copy and deletes the rest', async ({ api, router, render, settle }) => {
-  const group: CleanupCardDto = {
-    duplicateId: ids.group,
-    keepAssetId: ids.a,
-    assets: [asset(ids.a, { duplicateId: ids.group }), asset(ids.b, { duplicateId: ids.group, duplicate: 1 })],
-  };
-  api.on({ getCleanupDeck: () => ({ json: { cards: [group], nextCursor: null } }) });
+const groupOf = (...members: string[]): CleanupCardDto => ({
+  duplicateId: ids.group,
+  keepAssetId: members[0],
+  assets: members.map((id, i) => asset(id, { duplicateId: ids.group, duplicate: i === 0 ? 0 : 1 })),
+});
+
+type Context = Parameters<Parameters<typeof test>[1]>[0];
+
+const openGroup = async ({ api, router, render, settle }: Context, card: CleanupCardDto) => {
+  api.on({ getCleanupDeck: () => ({ json: { cards: [card], nextCursor: null } }) });
+  await router.goto(Route.cleanup({ type: 'duplicate' }));
+  await render(Page, load);
+  await settle();
+};
+
+const button = (name: string) => page.getByRole('button', { name, exact: true });
+
+test('a group starts with only the recommended copy kept and keeps the selection', async ({
+  api,
+  router,
+  render,
+  settle,
+}) => {
+  await openGroup({ api, router, render, settle } as Context, groupOf(ids.a, ids.b, ids.c));
+
+  const copies = page.getByTestId('cleanup-group-asset');
+  await expect.element(copies.nth(0)).toHaveAttribute('aria-pressed', 'true');
+  await expect.element(copies.nth(1)).toHaveAttribute('aria-pressed', 'false');
+  await expect.element(page.getByText('cleanup_group_recommended')).toBeVisible();
+
+  // Keep a second copy as well: 2 kept, 1 queued, and the kept ones are recorded as kept.
+  await copies.nth(2).click();
+  await expect.element(copies.nth(2)).toHaveAttribute('aria-pressed', 'true');
+  await button('cleanup_group_keep_selected').click();
+  await settle();
+  expect(api.enqueueCleanupAssets).toHaveBeenCalledWith({ body: { ids: [ids.b] } });
+  expect(api.keepCleanupAssets).toHaveBeenCalledWith({ body: { ids: [ids.a, ids.c] } });
+
+  // Undo reverts both sides.
+  await page.getByRole('button', { name: 'undo' }).first().click();
+  await settle();
+  expect(api.dequeueCleanupAssets).toHaveBeenCalledWith({ body: { ids: [ids.b] } });
+  expect(api.unkeepCleanupAssets).toHaveBeenCalledWith({ body: { ids: [ids.a, ids.c] } });
+});
+
+test('keep selected is only offered when some copies are kept and some deleted', async ({
+  api,
+  router,
+  render,
+  settle,
+}) => {
+  await openGroup({ api, router, render, settle } as Context, groupOf(ids.a, ids.b));
+
+  await expect.element(button('cleanup_group_keep_selected')).toBeEnabled();
+  await button('cleanup_group_select_all').click();
+  await expect.element(button('cleanup_group_keep_selected')).toBeDisabled();
+  await button('cleanup_group_clear').click();
+  await expect.element(page.getByTestId('cleanup-group-asset').nth(0)).toHaveAttribute('aria-pressed', 'false');
+  await expect.element(button('cleanup_group_keep_selected')).toBeDisabled();
+  await button('cleanup_group_best_only').click();
+  await expect.element(page.getByTestId('cleanup-group-asset').nth(0)).toHaveAttribute('aria-pressed', 'true');
+  await expect.element(button('cleanup_group_keep_selected')).toBeEnabled();
+});
+
+test('delete all queues every copy and keep all keeps every copy', async ({ api, router, render, settle }) => {
+  api.on({
+    getCleanupDeck: () => ({
+      json: {
+        cards: [groupOf(ids.a, ids.b), { ...groupOf(ids.c, ids.d), duplicateId: ids.other }],
+        nextCursor: null,
+      },
+    }),
+  });
   await router.goto(Route.cleanup({ type: 'duplicate' }));
   await render(Page, load);
   await settle();
 
-  const copies = page.getByTestId('cleanup-group-asset');
-  await expect.element(copies.nth(0)).toHaveAttribute('aria-pressed', 'true');
-
-  await copies.nth(1).click();
-  await expect.element(copies.nth(1)).toHaveAttribute('aria-pressed', 'true');
-
-  await page.getByRole('button', { name: 'cleanup_delete_others' }).click();
+  await button('cleanup_group_delete_all').click();
   await settle();
-  expect(api.enqueueCleanupAssets).toHaveBeenCalledWith({ body: { ids: [ids.a] } });
+  expect(api.enqueueCleanupAssets).toHaveBeenCalledWith({ body: { ids: [ids.a, ids.b] } });
+  expect(api.keepCleanupAssets).not.toHaveBeenCalled();
+
+  await button('cleanup_group_keep_all').click();
+  await settle();
+  expect(api.keepCleanupAssets).toHaveBeenCalledWith({ body: { ids: [ids.c, ids.d] } });
+});
+
+const firstHelpSection = () =>
+  document.querySelector<HTMLElement>('[data-testid="cleanup-help"] section')?.dataset.testid;
+
+test('the help button explains the group choices first on a group card', async ({ api, router, render, settle }) => {
+  await openGroup({ api, router, render, settle } as Context, groupOf(ids.a, ids.b));
+  await page.getByTestId('cleanup-help-button').click();
+  await expect.element(page.getByText('cleanup_help_group_delete_all_detail')).toBeVisible();
+  expect(firstHelpSection()).toBe('cleanup-help-group');
+  await userEvent.keyboard('{Escape}');
+});
+
+test('the start page help explains each place to start', async ({ render }) => {
+  await render(Page, load);
+  await page.getByTestId('cleanup-help-button').click();
+  await expect.element(page.getByText('cleanup_help_start_duplicate_detail')).toBeVisible();
+  expect(firstHelpSection()).toBe('cleanup-help-start');
+  await userEvent.keyboard('{Escape}');
 });
 
 test('one by one splits a group into single cards and back', async ({ api, router, render, settle }) => {
