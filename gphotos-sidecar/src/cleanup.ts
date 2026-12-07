@@ -36,16 +36,14 @@ export const deleteDue = async ({ google, immich, state, log, maxConsecutiveFail
       }
     }
     results.push(result);
+    // Report each item right away so the web queue shows live progress.
+    await immich.reportResults([result]);
     log({ action: dryRun ? 'delete-dry-run' : 'delete', googleId, ...result });
     consecutive = result.success ? 0 : consecutive + 1;
     if (consecutive >= maxConsecutiveFailures) {
       stopped = true;
       break;
     }
-  }
-
-  for (let i = 0; i < results.length; i += 100) {
-    await immich.reportResults(results.slice(i, i + 100));
   }
 
   return {
