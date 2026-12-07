@@ -9,6 +9,7 @@ import {
   CleanupQueueQueryDto,
   CleanupQueueResponseDto,
   CleanupQueueResultsDto,
+  CleanupRunDto,
   CleanupScopeResponseDto,
 } from 'src/dtos/cleanup.dto.js';
 import { ApiTag, Permission } from 'src/enum.js';
@@ -121,10 +122,11 @@ export class CleanupController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @Endpoint({
     summary: 'Run the cleanup queue now',
-    description: 'Queue a cleanup run immediately instead of waiting for the schedule.',
+    description:
+      'Queue a cleanup run immediately instead of waiting for the schedule. Pass ids to run only those queued assets.',
     history,
   })
-  runCleanup(): Promise<void> {
-    return this.service.runNow();
+  runCleanup(@Auth() auth: AuthDto, @Body() dto: CleanupRunDto): Promise<void> {
+    return this.service.runNow(auth, dto);
   }
 }

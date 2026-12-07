@@ -7,10 +7,11 @@
   import { getAssetMediaUrl } from '#lib/utils.ts';
   import { getByteUnitString } from '#lib/utils/byte-units.ts';
   import { AssetMediaSize, CleanupQueueStatus } from '@immich/sdk';
-  import { Alert, Button, IconButton, Text } from '@immich/ui';
+  import { Alert, Button, Checkbox, IconButton, Text } from '@immich/ui';
   import { mdiArrowLeft, mdiClose, mdiDeleteForeverOutline } from '@mdi/js';
   import { DateTime } from 'luxon';
   import { locale, t } from 'svelte-i18n';
+  import { SvelteSet } from 'svelte/reactivity';
   import type { PageData } from './$types';
 
   interface Props {
@@ -23,6 +24,22 @@
   const items = $derived(query.data.items);
   const totalBytes = $derived(items.reduce((sum, item) => sum + item.fileSize, 0));
   const dueCount = $derived(items.filter(({ status }) => status === CleanupQueueStatus.Due).length);
+  // Only pending items can be run; the selection drops items that left that state.
+  const pendingIds = $derived(
+    items.filter(({ status }) => status === CleanupQueueStatus.Pending).map(({ assetId }) => assetId),
+  );
+  const selected = new SvelteSet<string>();
+  const selectedIds = $derived(pendingIds.filter((id) => selected.has(id)));
+  const toggle = (id: string, checked: boolean) => (checked ? selected.add(id) : selected.delete(id));
+  const toggleAll = (checked: boolean) => {
+    if (!checked) {
+      selected.clear();
+      return;
+    }
+    for (const id of pendingIds) {
+      selected.add(id);
+    }
+  };
 
   const statusLabel: Record<CleanupQueueStatus, string> = $derived({
     [CleanupQueueStatus.Pending]: $t('cleanup_queue_status_pending'),
@@ -38,24 +55,29 @@
   const cancel = (ids: string[]) => executeMutation(dequeueCleanupMutation, [{ bulkIdsDto: { ids } }]);
 
   // Starts the same run the schedule does; Google-linked items are deleted by the sidecar on its next poll.
-  const deleteNow = () =>
-    executeMutation(runCleanupMutation, [], {
+  const deleteNow = () => {
+    const ids = selectedIds.length > 0 ? selectedIds : undefined;
+    return executeMutation(runCleanupMutation, [{ cleanupRunDto: { ids } }], {
       confirm: {
         title: $t('cleanup_delete_now'),
-        prompt: $t('cleanup_delete_now_confirmation', { values: { count: items.length } }),
+        prompt: $t('cleanup_delete_now_confirmation', { values: { count: ids?.length ?? pendingIds.length } }),
         confirmText: $t('delete'),
         confirmColor: 'danger',
         icon: mdiDeleteForeverOutline,
       },
+      onSuccess: () => selected.clear(),
     });
+  };
 </script>
 
 <UserPageLayout title={data.meta.title}>
   {#snippet buttons()}
     <div class="flex items-center gap-1">
-      {#if items.length > 0 && authManager.user.isAdmin}
+      {#if pendingIds.length > 0 && authManager.user.isAdmin}
         <Button size="small" color="danger" leadingIcon={mdiDeleteForeverOutline} onclick={deleteNow}>
-          {$t('cleanup_delete_now')}
+          {selectedIds.length > 0
+            ? $t('cleanup_delete_selected_now', { values: { count: selectedIds.length } })
+            : $t('cleanup_delete_now')}
         </Button>
       {/if}
       {#if items.length > 0}
@@ -99,9 +121,29 @@
     {#if items.length === 0}
       <Text color="muted" class="py-16 text-center">{$t('cleanup_queue_empty')}</Text>
     {:else}
+      {#if authManager.user.isAdmin && pendingIds.length > 0}
+        <label class="flex items-center gap-3 text-sm">
+          <Checkbox
+            size="small"
+            checked={selectedIds.length === pendingIds.length}
+            indeterminate={selectedIds.length > 0 && selectedIds.length < pendingIds.length}
+            onCheckedChange={toggleAll}
+          />
+          {$t('select_all')}
+        </label>
+      {/if}
       <ul class="flex flex-col divide-y divide-gray-200 dark:divide-immich-dark-gray">
         {#each items as item (item.assetId)}
           <li class="flex items-center gap-3 py-2" data-testid="cleanup-queue-item">
+            {#if authManager.user.isAdmin}
+              <Checkbox
+                size="small"
+                aria-label={item.originalFileName}
+                disabled={item.status !== CleanupQueueStatus.Pending}
+                checked={selected.has(item.assetId)}
+                onCheckedChange={(checked) => toggle(item.assetId, checked)}
+              />
+            {/if}
             <img
               src={getAssetMediaUrl({ id: item.assetId, size: AssetMediaSize.Thumbnail })}
               alt={item.originalFileName}

@@ -446,7 +446,7 @@ where
 order by
   "cleanup_queue"."queuedAt"
 
--- CleanupRepository.getRunBatch
+-- CleanupRepository.getRunBatch (all)
 select
   "cleanup_queue"."assetId",
   "asset"."ownerId",
@@ -468,6 +468,30 @@ order by
   "cleanup_queue"."queuedAt"
 limit
   $3
+
+-- CleanupRepository.getRunBatch (selected)
+select
+  "cleanup_queue"."assetId",
+  "asset"."ownerId",
+  exists (
+    select
+    from
+      "asset_metadata"
+    where
+      "asset_metadata"."assetId" = "asset"."id"
+      and "asset_metadata"."key" = $1
+  ) as "google"
+from
+  "cleanup_queue"
+  inner join "asset" on "asset"."id" = "cleanup_queue"."assetId"
+where
+  "cleanup_queue"."status" = $2
+  and "asset"."deletedAt" is null
+  and "cleanup_queue"."assetId" in ($3)
+order by
+  "cleanup_queue"."queuedAt"
+limit
+  $4
 
 -- CleanupRepository.setStatus
 update "cleanup_queue"

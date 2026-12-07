@@ -190,8 +190,25 @@ describe(CleanupService.name, () => {
     });
 
     it('queues a run on demand', async () => {
-      await sut.runNow();
+      await sut.runNow(AuthFactory.create());
       expect(mocks.job.queue).toHaveBeenCalledWith({ name: JobName.CleanupQueueRun });
+    });
+
+    it('queues a run of selected assets after an access check', async () => {
+      const auth = AuthFactory.create();
+      const id = newUuid();
+      mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set([id]));
+
+      await sut.runNow(auth, { ids: [id] });
+
+      expect(mocks.access.asset.checkOwnerAccess).toHaveBeenCalledWith(auth.user.id, new Set([id]), undefined);
+      expect(mocks.job.queue).toHaveBeenCalledWith({ name: JobName.CleanupQueueRun, data: { ids: [id] } });
+    });
+
+    it('refuses to run assets the user cannot delete', async () => {
+      mocks.access.asset.checkOwnerAccess.mockResolvedValue(new Set());
+      await expect(sut.runNow(AuthFactory.create(), { ids: [newUuid()] })).rejects.toThrow();
+      expect(mocks.job.queue).not.toHaveBeenCalled();
     });
   });
 
@@ -206,6 +223,11 @@ describe(CleanupService.name, () => {
       mocks.asset.updateAll.mockResolvedValue();
     });
 
+    it('runs only the selected assets', async () => {
+      await expect(sut.handleQueueRun({ ids: [google.assetId] })).resolves.toBe(JobStatus.Success);
+      expect(mocks.cleanup.getRunBatch).toHaveBeenCalledWith(300, [google.assetId]);
+    });
+
     it('skips when disabled', async () => {
       mocks.systemMetadata.get.mockResolvedValue({ cleanup: { enabled: false } });
       await expect(sut.handleQueueRun()).resolves.toBe(JobStatus.Skipped);
@@ -214,7 +236,7 @@ describe(CleanupService.name, () => {
 
     it('only marks Google assets due during a dry run', async () => {
       await expect(sut.handleQueueRun()).resolves.toBe(JobStatus.Success);
-      expect(mocks.cleanup.getRunBatch).toHaveBeenCalledWith(300);
+      expect(mocks.cleanup.getRunBatch).toHaveBeenCalledWith(300, undefined);
       expect(mocks.cleanup.setStatus).toHaveBeenCalledWith([google.assetId], CleanupQueueStatus.Due);
       expect(mocks.asset.updateAll).not.toHaveBeenCalled();
       expect(mocks.cleanup.dequeue).not.toHaveBeenCalled();
@@ -225,7 +247,7 @@ describe(CleanupService.name, () => {
 
       await expect(sut.handleQueueRun()).resolves.toBe(JobStatus.Success);
 
-      expect(mocks.cleanup.getRunBatch).toHaveBeenCalledWith(10);
+      expect(mocks.cleanup.getRunBatch).toHaveBeenCalledWith(10, undefined);
       expect(mocks.cleanup.setStatus).toHaveBeenCalledWith([google.assetId], CleanupQueueStatus.Due);
       expect(mocks.asset.updateAll).toHaveBeenCalledWith([local.assetId], {
         deletedAt: expect.any(Date),

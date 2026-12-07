@@ -106,5 +106,12 @@ describe(CleanupController.name, () => {
         expect.objectContaining({ metadata: expect.objectContaining({ adminRoute: true }) }),
       );
     });
+
+    it('should reject an empty or invalid id list', async () => {
+      for (const ids of [[], ['not-a-uuid']]) {
+        const { status } = await request(ctx.getHttpServer()).post('/cleanup/run').send({ ids });
+        expect(status).toBe(400);
+      }
+    });
   });
 });
