@@ -84,7 +84,8 @@ describe('status page server', () => {
         return true;
       },
       preview: async (range) => (range.to ? 2 : 7),
-      stats: async () => [{ month: '2025-03', count: 2, bytes: 125, google: 1 }],
+      stats: async () => ({ at: '2026-01-01T00:00:00.000Z', days: [{ day: '2025-03-01', count: 2, videos: 0, imported: 1, bytes: 125, estimated: 1 }] }),
+      scan: () => !busy,
     });
     url = `http://127.0.0.1:${(web.address() as AddressInfo).port}/gphotos`;
   });
@@ -142,7 +143,12 @@ describe('status page server', () => {
 
   it('serves monthly stats to admins only and ships the treemap layout in the page', async () => {
     assert.equal((await fetch(`${url}/stats`)).status, 401);
-    assert.deepEqual(await (await fetch(`${url}/stats`, { headers: admin })).json(), [{ month: '2025-03', count: 2, bytes: 125, google: 1 }]);
+    assert.deepEqual((await (await fetch(`${url}/stats`, { headers: admin })).json()).days[0].day, '2025-03-01');
+    const origin = new URL(url).origin;
+    assert.equal((await post('scan', origin)).status, 202);
+    busy = true;
+    assert.equal((await post('scan', origin)).status, 409);
+    busy = false;
     assert.match(await (await fetch(`${url}/`, { headers: admin })).text(), /function squarify\(values\s*,/);
   });
 
