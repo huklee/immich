@@ -97,6 +97,10 @@ export const startFakeImmich = async () => {
     results: [] as { assetId: string; success: boolean; error?: string }[],
     reports: 0,
     apiKeys: new Set<string>(),
+    assets: new Map<string, { deviceAssetId: string; fileCreatedAt: string; trashed: boolean }>(),
+    trashed: [] as string[],
+    restored: [] as string[],
+    dequeued: [] as string[],
   };
   let next = 0;
 
@@ -116,7 +120,46 @@ export const startFakeImmich = async () => {
         fileName: file.name,
         fileCreatedAt: String(form.get('fileCreatedAt')),
       });
-      json(201, { id: `asset-${++next}`, status: 'created' });
+      // Real Immich matches duplicates by checksum; id + file name stands in for that here.
+      const deviceAssetId = `${String(form.get('deviceAssetId'))}/${file.name}`;
+      const existing = [...state.assets].find(([, asset]) => asset.deviceAssetId === deviceAssetId);
+      if (existing) {
+        json(200, { id: existing[0], status: 'duplicate' });
+        return;
+      }
+      const id = `asset-${++next}`;
+      state.assets.set(id, { deviceAssetId, fileCreatedAt: String(form.get('fileCreatedAt')), trashed: false });
+      json(201, { id, status: 'created' });
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/api/search/metadata') {
+      const { takenBefore, takenAfter, size, page } = JSON.parse(body.toString());
+      const ids = [...state.assets]
+        .filter(([, a]) => !a.trashed && (!takenBefore || a.fileCreatedAt <= takenBefore) && (!takenAfter || a.fileCreatedAt >= takenAfter))
+        .map(([id]) => ({ id }));
+      const items = ids.slice((page - 1) * size, page * size);
+      json(200, { assets: { items, nextPage: page * size < ids.length ? String(page + 1) : null } });
+      return;
+    }
+    if (req.method === 'DELETE' && url.pathname === '/api/assets') {
+      for (const id of JSON.parse(body.toString()).ids) {
+        state.assets.get(id)!.trashed = true;
+        state.trashed.push(id);
+      }
+      json(204);
+      return;
+    }
+    if (req.method === 'POST' && url.pathname === '/api/trash/restore/assets') {
+      for (const id of JSON.parse(body.toString()).ids) {
+        state.assets.get(id)!.trashed = false;
+        state.restored.push(id);
+      }
+      json(200, { count: 1 });
+      return;
+    }
+    if (req.method === 'DELETE' && url.pathname === '/api/cleanup/queue') {
+      state.dequeued.push(...JSON.parse(body.toString()).ids);
+      json(204);
       return;
     }
     if (req.method === 'PUT' && url.pathname === '/api/assets/metadata') {

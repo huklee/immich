@@ -40,7 +40,9 @@ tmux new -d -s gphotos-sidecar -c ~/Work/immich/gphotos-sidecar 'node src/main.t
 
 - 로그인은 Mac에서 직접(화면 중계는 느려서 폐기): 사이드카용 Chrome 창(평소 Chrome과 별개 프로필)에서 Google 로그인
   - 창이 없으면 `cd ~/Work/immich/gphotos-sidecar && node src/main.ts login`
-- 웹 상태 화면: 클린업 화면의 "Google Photos" 버튼 → `/gphotos/`(Immich 관리자만) — 연동 상태, "연동 확인", "최근 1년 가져오기"(1회 상한 `syncLimit`씩 끝날 때까지 반복)
+- 웹 상태 화면: 클린업 화면의 "Google Photos" 버튼 → `/gphotos/`(Immich 관리자만) — 연동 상태, "연동 확인", "이 기간으로 동기화"(시작일 필수·종료일 비우면 오늘까지, 1회 상한 `syncLimit`씩 끝날 때까지 반복)
+  - 기간을 바꾸면 먼저 개수를 미리 보여 주고 확인 후 진행. 기간 밖이 된 **사이드카가 가져온 사진만** Immich 휴지통으로(복구 가능, Google Photos·폰 업로드 사진은 그대로, 삭제 대기열에서도 빠짐). 다시 기간 안에 들면 다음 동기화가 휴지통에서 복원
+  - 기간은 `state.json`의 `range`에 저장되고 매일 자동 동기화도 이 기간을 따름(없으면 최근 `syncDays`일)
 - 경로 공개(한 번만): `tailscale serve --bg --https=8456 --set-path /gphotos http://127.0.0.1:58457`
 - 터미널 확인: `node src/main.ts status`
 - 동기화 범위 기본: 최근 365일(`syncDays`), 1회 최대 500장(`syncLimit`)

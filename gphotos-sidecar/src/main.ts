@@ -7,7 +7,8 @@ import { Immich } from './immich.ts';
 import { urls } from './selectors.ts';
 import { startWeb } from './web.ts';
 import { loadState, logAction, saveState } from './state.ts';
-import { syncRecent } from './sync.ts';
+import { findOutside, pruneOutside, rangeBounds, syncRecent, toDay } from './sync.ts';
+import type { SyncRange } from './state.ts';
 import { importTakeout } from './takeout.ts';
 
 const config = loadConfig();
@@ -47,6 +48,8 @@ const requireApiKey = () => {
 };
 
 let syncing = false;
+
+const currentRange = (): SyncRange => state.range ?? { from: toDay(syncCutoff(config)) };
 let lastLoginCheck: boolean | null = null;
 
 const runSync = async () => {
@@ -60,7 +63,8 @@ const runSync = async () => {
         state,
         save,
         log,
-        cutoff: syncCutoff(config),
+        cutoff: rangeBounds(currentRange()).from,
+        until: rangeBounds(currentRange()).until,
         limit: config.syncLimit,
         minFreeBytes: config.minFreeGB * 1024 ** 3,
         downloadDir: paths.downloads,
@@ -80,12 +84,24 @@ const runSync = async () => {
   save();
 };
 
-const syncAll = async () => {
+const syncAll = async (range?: SyncRange) => {
   if (syncing) {
     return;
   }
   syncing = true;
   try {
+    if (range) {
+      state.range = range;
+      save();
+      try {
+        await pruneOutside({ immich: requireApiKey(), state, save, log, range });
+      } catch (error) {
+        state.lastSync = { at: new Date().toISOString(), ok: 0, failed: 0, error: `prune failed: ${String(error)}` };
+        log({ action: 'prune-failed', error: String(error) });
+        save();
+        return;
+      }
+    }
     for (;;) {
       const summary = await runSync();
       await deleteIfDue();
@@ -103,7 +119,8 @@ const status = () => ({
   loginRequired: state.loginRequired ?? false,
   syncing,
   imported: Object.keys(state.imported).length,
-  cutoff: syncCutoff(config).toISOString(),
+  cutoff: rangeBounds(currentRange()).from.toISOString(),
+  range: currentRange(),
   lastSync: state.lastSync,
   lastDelete: state.lastDelete,
 });
@@ -116,7 +133,20 @@ const checkLogin = async () => {
 };
 
 const serve = () =>
-  startWeb({ port: config.webPort, immichUrl: config.immichUrl, status, checkLogin, sync: () => void syncAll() }).then((server) => {
+  startWeb({
+    port: config.webPort,
+    immichUrl: config.immichUrl,
+    status,
+    checkLogin,
+    sync: (range) => {
+      if (syncing) {
+        return false;
+      }
+      void syncAll(range);
+      return true;
+    },
+    preview: async (range) => (await findOutside({ immich: requireApiKey(), state, range })).length,
+  }).then((server) => {
     console.log(`Status page on http://127.0.0.1:${config.webPort}/`);
     return server;
   });

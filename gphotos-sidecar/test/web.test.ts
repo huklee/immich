@@ -66,7 +66,8 @@ describe('status page server', () => {
   let users: Awaited<ReturnType<typeof startFakeUsers>>;
   let web: Server;
   let url: string;
-  let synced = 0;
+  const syncs: unknown[] = [];
+  let busy = false;
 
   before(async () => {
     users = await startFakeUsers();
@@ -75,7 +76,14 @@ describe('status page server', () => {
       immichUrl: users.url,
       status: () => ({ imported: 3, syncing: false }),
       checkLogin: async () => true,
-      sync: () => void synced++,
+      sync: (range) => {
+        if (busy) {
+          return false;
+        }
+        syncs.push(range);
+        return true;
+      },
+      preview: async (range) => (range.to ? 2 : 7),
     });
     url = `http://127.0.0.1:${(web.address() as AddressInfo).port}/gphotos`;
   });
@@ -86,7 +94,12 @@ describe('status page server', () => {
   });
 
   const admin = { cookie: 'immich_access_token=valid-admin' };
-  const post = (path: string, origin = new URL(url).origin) => fetch(`${url}/${path}`, { method: 'POST', headers: { ...admin, origin } });
+  const post = (path: string, origin = new URL(url).origin, body?: unknown) =>
+    fetch(`${url}/${path}`, {
+      method: 'POST',
+      headers: { ...admin, origin, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
 
   it('refuses visitors without an admin session', async () => {
     assert.equal((await fetch(`${url}/`)).status, 401);
@@ -102,10 +115,28 @@ describe('status page server', () => {
 
   it('refuses cross-origin posts and runs check and sync otherwise', async () => {
     assert.equal((await post('sync', 'https://evil.example')).status, 403);
-    assert.equal(synced, 0);
+    assert.equal(syncs.length, 0);
     assert.equal((await post('sync')).status, 202);
-    assert.equal(synced, 1);
+    assert.deepEqual(syncs, [undefined]);
     assert.deepEqual(await (await post('check')).json(), { loggedIn: true });
+  });
+
+  it('syncs a chosen window, previews what it removes and refuses bad or overlapping requests', async () => {
+    const origin = new URL(url).origin;
+    assert.deepEqual(await (await post('preview', origin, { from: '2025-01-01' })).json(), { remove: 7 });
+    assert.deepEqual(await (await post('preview', origin, { from: '2025-01-01', to: '2025-03-01' })).json(), { remove: 2 });
+    assert.equal((await post('preview', origin, { from: 'yesterday' })).status, 400);
+
+    syncs.length = 0;
+    assert.equal((await post('sync', origin, { from: '2025-01-01', to: '2025-03-01' })).status, 202);
+    assert.deepEqual(syncs, [{ from: '2025-01-01', to: '2025-03-01' }]);
+    const bad = await post('sync', origin, { from: '2025-03-01', to: '2025-01-01' });
+    assert.equal(bad.status, 400);
+    assert.match((await bad.json()).error, /before/);
+    busy = true;
+    assert.equal((await post('sync', origin, { from: '2025-01-01' })).status, 409);
+    busy = false;
+    assert.equal(syncs.length, 1);
   });
 
   it('has no screen relay routes', async () => {

@@ -49,6 +49,33 @@ export class Immich {
     return items.find(({ key }) => key === GOOGLE_METADATA_KEY)?.value.id ?? null;
   }
 
+  // Ids of live (not trashed) assets taken before/after a moment, across all pages.
+  async searchTaken(filter: { takenBefore?: Date; takenAfter?: Date }) {
+    const ids: string[] = [];
+    for (let page: number | null = 1; page; ) {
+      const { assets } = await this.request<{ assets: { items: { id: string }[]; nextPage: string | null } }>(
+        'POST',
+        '/search/metadata',
+        { takenBefore: filter.takenBefore?.toISOString(), takenAfter: filter.takenAfter?.toISOString(), size: 1000, page },
+      );
+      ids.push(...assets.items.map(({ id }) => id));
+      page = assets.nextPage ? Number(assets.nextPage) : null;
+    }
+    return ids;
+  }
+
+  trash(ids: string[]) {
+    return this.request('DELETE', '/assets', { ids, force: false });
+  }
+
+  restore(ids: string[]) {
+    return this.request('POST', '/trash/restore/assets', { ids });
+  }
+
+  dequeueCleanup(ids: string[]) {
+    return this.request('DELETE', '/cleanup/queue', { ids });
+  }
+
   getDue() {
     return this.request<{ items: DueItem[]; dryRun: boolean }>('GET', '/cleanup/queue?status=due');
   }
