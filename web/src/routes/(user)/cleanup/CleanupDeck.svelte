@@ -1,5 +1,6 @@
 <script lang="ts">
   import UserPageLayout from '#lib/components/layouts/UserPageLayout.svelte';
+  import CleanupHelpModal from '#lib/modals/CleanupHelpModal.svelte';
   import {
     dequeueCleanupMutation,
     enqueueCleanupMutation,
@@ -19,12 +20,15 @@
     type CleanupAssetDto,
     type CleanupCardDto,
   } from '@immich/sdk';
-  import { Button, IconButton, LoadingSpinner, Text } from '@immich/ui';
+  import { Button, Icon, IconButton, LoadingSpinner, Text, modalManager } from '@immich/ui';
   import {
     mdiArrowLeft,
     mdiCheck,
+    mdiCheckCircle,
     mdiChevronDoubleUp,
+    mdiCloseCircle,
     mdiDeleteOutline,
+    mdiHelpCircleOutline,
     mdiMagnifyMinusOutline,
     mdiMagnifyPlusOutline,
     mdiTrayFull,
@@ -37,7 +41,7 @@
   import { SvelteMap } from 'svelte/reactivity';
   import { goto } from '$app/navigation';
 
-  type Action = 'keep' | 'delete' | 'skip';
+  type Action = 'keep' | 'delete' | 'deleteAll' | 'skip';
 
   interface Props {
     type: CleanupScopeType;
@@ -59,8 +63,9 @@
   let exhausted = $state(false);
   let index = $state(0);
   let oneByOne = $state(false);
-  let history = $state<{ action: Action; ids: string[] }[]>([]);
-  let keepChoice = $state<Record<string, string>>({});
+  let history = $state<{ queued: string[]; kept: string[] }[]>([]);
+  // Copies chosen to keep, per duplicate group; unset = the recommended copy.
+  let keepChoice = $state<Record<string, string[]>>({});
   let drag = $state({ active: false, pan: false, startX: 0, startY: 0, x: 0, y: 0 });
   let zoom = $state({ scale: 1, x: 0, y: 0 });
   let viewport = $state<HTMLElement>();
@@ -150,28 +155,37 @@
     }
   });
 
-  const keepIdOf = (card: CleanupCardDto) =>
-    card.assets.length > 1 ? (keepChoice[card.duplicateId ?? ''] ?? card.keepAssetId) : null;
+  const recommendedOf = (card: CleanupCardDto) => card.keepAssetId ?? card.assets[0].id;
+
+  const keptIdsOf = (card: CleanupCardDto) =>
+    card.assets.length > 1 ? (keepChoice[card.duplicateId ?? ''] ?? [recommendedOf(card)]) : [];
+
+  const setKept = (card: CleanupCardDto, ids: string[]) => (keepChoice[card.duplicateId ?? ''] = ids);
+
+  const toggleKept = (card: CleanupCardDto, id: string) => {
+    const kept = keptIdsOf(card);
+    setKept(card, kept.includes(id) ? kept.filter((keptId) => keptId !== id) : [...kept, id]);
+  };
 
   const act = (action: Action) => {
     const card = current;
     if (!card) {
       return;
     }
-
-    let ids: string[] = [];
-    if (action === 'delete') {
-      const keepId = keepIdOf(card);
-      ids = card.assets.filter((asset) => asset.id !== keepId).map((asset) => asset.id);
-      if (ids.length > 0) {
-        void executeMutation(enqueueCleanupMutation, [{ bulkIdsDto: { ids } }]);
-      }
-    } else if (action === 'keep') {
-      ids = card.assets.map((asset) => asset.id);
-      void executeMutation(keepCleanupMutation, [{ bulkIdsDto: { ids } }]);
+    const all = card.assets.map((asset) => asset.id);
+    const kept = action === 'keep' ? all : action === 'delete' ? keptIdsOf(card) : [];
+    const queued = action === 'delete' || action === 'deleteAll' ? all.filter((id) => !kept.includes(id)) : [];
+    if (action === 'delete' && card.assets.length > 1 && (queued.length === 0 || kept.length === 0)) {
+      // "Keep selected" needs at least one copy on each side; Keep all / Delete all cover the rest.
+      return;
     }
-
-    history.push({ action, ids });
+    if (queued.length > 0) {
+      void executeMutation(enqueueCleanupMutation, [{ bulkIdsDto: { ids: queued } }]);
+    }
+    if (kept.length > 0) {
+      void executeMutation(keepCleanupMutation, [{ bulkIdsDto: { ids: kept } }]);
+    }
+    history.push({ queued, kept });
     index++;
     resetZoom();
   };
@@ -181,14 +195,17 @@
     if (!last) {
       return;
     }
-    if (last.action === 'delete' && last.ids.length > 0) {
-      void executeMutation(dequeueCleanupMutation, [{ bulkIdsDto: { ids: last.ids } }]);
-    } else if (last.action === 'keep') {
-      void executeMutation(unkeepCleanupMutation, [{ bulkIdsDto: { ids: last.ids } }]);
+    if (last.queued.length > 0) {
+      void executeMutation(dequeueCleanupMutation, [{ bulkIdsDto: { ids: last.queued } }]);
+    }
+    if (last.kept.length > 0) {
+      void executeMutation(unkeepCleanupMutation, [{ bulkIdsDto: { ids: last.kept } }]);
     }
     index--;
     resetZoom();
   };
+
+  const showHelp = () => modalManager.show(CleanupHelpModal, { focus: isGroup ? 'group' : 'single' });
 
   const toggleOneByOne = () => {
     const remaining = cards.slice(index);
@@ -389,6 +406,16 @@
       <Button href={Route.cleanupQueue()} size="small" variant="ghost" color="secondary" leadingIcon={mdiTrayFull}>
         {$t('cleanup_queue')}
       </Button>
+      <IconButton
+        icon={mdiHelpCircleOutline}
+        aria-label={$t('cleanup_help')}
+        shape="round"
+        size="small"
+        variant="ghost"
+        color="secondary"
+        onclick={showHelp}
+        data-testid="cleanup-help-button"
+      />
       <Button href={Route.cleanup()} size="small" variant="ghost" color="secondary" leadingIcon={mdiArrowLeft}>
         {$t('back')}
       </Button>
@@ -397,7 +424,6 @@
 
   <div class="m-auto flex size-full max-w-2xl flex-col items-center gap-4 px-2 py-4 select-none">
     {#if current}
-      {const keepId = $derived(keepIdOf(current))}
       <div
         class="relative flex min-h-0 w-full flex-1 touch-none flex-col overflow-hidden rounded-3xl border border-gray-300 bg-gray-50 dark:border-immich-dark-gray dark:bg-immich-dark-gray"
         style:transform="translate({drag.x}px, {Math.min(drag.y, 0)}px) rotate({drag.x / 25}deg)"
@@ -409,29 +435,75 @@
         aria-label={current.assets[0].originalFileName}
       >
         {#if isGroup}
+          {const kept = $derived(keptIdsOf(current))}
+          <div
+            class="flex flex-wrap items-center justify-between gap-2 border-b border-gray-300 px-3 py-2 dark:border-immich-dark-gray"
+          >
+            <Text size="small" fontWeight="semi-bold" data-testid="cleanup-group-summary">
+              {$t('cleanup_group_choose', { values: { kept: kept.length, count: current.assets.length } })}
+            </Text>
+            <div class="flex gap-1" onpointerdown={(event) => event.stopPropagation()} role="presentation">
+              <Button
+                size="tiny"
+                variant="ghost"
+                color="secondary"
+                onclick={() => setKept(current, [recommendedOf(current)])}
+              >
+                {$t('cleanup_group_best_only')}
+              </Button>
+              <Button
+                size="tiny"
+                variant="ghost"
+                color="secondary"
+                onclick={() =>
+                  setKept(
+                    current,
+                    current.assets.map((asset) => asset.id),
+                  )}
+              >
+                {$t('cleanup_group_select_all')}
+              </Button>
+              <Button size="tiny" variant="ghost" color="secondary" onclick={() => setKept(current, [])}>
+                {$t('cleanup_group_clear')}
+              </Button>
+            </div>
+          </div>
           <div class="grid min-h-0 flex-1 auto-rows-fr grid-cols-2 gap-2 p-2">
             {#each current.assets as asset (asset.id)}
+              {const keep = $derived(kept.includes(asset.id))}
               <button
                 type="button"
-                class="relative min-h-0 overflow-hidden rounded-2xl border-4 {asset.id === keepId
+                class="relative min-h-0 overflow-hidden rounded-2xl border-4 {keep
                   ? 'border-green-500'
-                  : 'border-transparent opacity-70'}"
-                onclick={() => (keepChoice[current.duplicateId ?? ''] = asset.id)}
-                aria-pressed={asset.id === keepId}
+                  : 'border-red-500/70 opacity-60'}"
+                onclick={() => toggleKept(current, asset.id)}
+                aria-pressed={keep}
+                aria-label="{asset.originalFileName}: {keep
+                  ? $t('cleanup_group_will_keep')
+                  : $t('cleanup_group_will_delete')}"
                 data-testid="cleanup-group-asset"
               >
                 {@render media(asset, 'h-full w-full object-cover')}
+                <span
+                  class="absolute top-1 left-1 flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold text-white {keep
+                    ? 'bg-green-600'
+                    : 'bg-red-600'}"
+                >
+                  <Icon icon={keep ? mdiCheckCircle : mdiCloseCircle} size="14" />
+                  {keep ? $t('cleanup_group_will_keep') : $t('cleanup_group_will_delete')}
+                </span>
+                {#if asset.id === recommendedOf(current)}
+                  <span
+                    class="absolute top-1 right-1 rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-light"
+                  >
+                    {$t('cleanup_group_recommended')}
+                  </span>
+                {/if}
                 <span class="absolute bottom-1 left-1 rounded-full bg-black/60 px-2 text-xs text-white">
-                  {getByteUnitString(asset.fileSize, $locale ?? undefined)}
+                  {getByteUnitString(asset.fileSize, $locale ?? undefined)} · {formatDate(asset)}
                 </span>
               </button>
             {/each}
-          </div>
-          <div class="flex flex-col gap-1 border-t border-gray-300 p-3 dark:border-immich-dark-gray">
-            <Text fontWeight="semi-bold">
-              {$t('cleanup_group_count', { values: { count: current.assets.length } })}
-            </Text>
-            <Text size="small" color="muted">{$t('cleanup_tap_to_keep')}</Text>
           </div>
         {:else}
           {const asset = $derived(current.assets[0])}
@@ -504,42 +576,76 @@
         {/if}
       </div>
 
-      <div class="flex items-center gap-4">
-        <IconButton
-          icon={mdiUndo}
-          aria-label={$t('undo')}
-          shape="round"
-          color="secondary"
-          variant="outline"
-          disabled={history.length === 0}
-          onclick={undo}
-        />
-        <IconButton
-          icon={mdiDeleteOutline}
-          aria-label={isGroup ? $t('cleanup_delete_others') : $t('delete')}
-          shape="round"
-          color="danger"
-          size="giant"
-          onclick={() => act('delete')}
-        />
-        <IconButton
-          icon={mdiChevronDoubleUp}
-          aria-label={$t('skip')}
-          shape="round"
-          color="secondary"
-          variant="outline"
-          onclick={() => act('skip')}
-        />
-        <IconButton
-          icon={mdiCheck}
-          aria-label={$t('keep')}
-          shape="round"
-          color="success"
-          size="giant"
-          onclick={() => act('keep')}
-        />
-      </div>
-      <Text size="tiny" color="muted" class="hidden text-center sm:block">{$t('cleanup_swipe_hint')}</Text>
+      {#if isGroup}
+        {const kept = $derived(keptIdsOf(current))}
+        {const total = $derived(current.assets.length)}
+        <div class="flex w-full flex-wrap items-center justify-center gap-2" data-testid="cleanup-group-actions">
+          <IconButton
+            icon={mdiUndo}
+            aria-label={$t('undo')}
+            shape="round"
+            color="secondary"
+            variant="outline"
+            disabled={history.length === 0}
+            onclick={undo}
+          />
+          <Button
+            color="danger"
+            leadingIcon={mdiDeleteOutline}
+            disabled={kept.length === 0 || kept.length === total}
+            onclick={() => act('delete')}
+          >
+            {$t('cleanup_group_keep_selected', { values: { kept: kept.length, deleted: total - kept.length } })}
+          </Button>
+          <Button color="danger" variant="outline" onclick={() => act('deleteAll')}>
+            {$t('cleanup_group_delete_all', { values: { count: total } })}
+          </Button>
+          <Button color="success" variant="outline" leadingIcon={mdiCheck} onclick={() => act('keep')}>
+            {$t('cleanup_group_keep_all')}
+          </Button>
+          <Button color="secondary" variant="ghost" leadingIcon={mdiChevronDoubleUp} onclick={() => act('skip')}>
+            {$t('skip')}
+          </Button>
+        </div>
+        <Text size="tiny" color="muted" class="hidden text-center sm:block">{$t('cleanup_group_hint')}</Text>
+      {:else}
+        <div class="flex items-center gap-4">
+          <IconButton
+            icon={mdiUndo}
+            aria-label={$t('undo')}
+            shape="round"
+            color="secondary"
+            variant="outline"
+            disabled={history.length === 0}
+            onclick={undo}
+          />
+          <IconButton
+            icon={mdiDeleteOutline}
+            aria-label={$t('delete')}
+            shape="round"
+            color="danger"
+            size="giant"
+            onclick={() => act('delete')}
+          />
+          <IconButton
+            icon={mdiChevronDoubleUp}
+            aria-label={$t('skip')}
+            shape="round"
+            color="secondary"
+            variant="outline"
+            onclick={() => act('skip')}
+          />
+          <IconButton
+            icon={mdiCheck}
+            aria-label={$t('keep')}
+            shape="round"
+            color="success"
+            size="giant"
+            onclick={() => act('keep')}
+          />
+        </div>
+        <Text size="tiny" color="muted" class="hidden text-center sm:block">{$t('cleanup_swipe_hint')}</Text>
+      {/if}
     {:else if loading}
       <div class="flex flex-1 items-center justify-center"><LoadingSpinner /></div>
     {:else}
