@@ -12,7 +12,7 @@ import { Immich } from '../src/immich.ts';
 import { parseItem, urls } from '../src/selectors.ts';
 import type { State } from '../src/state.ts';
 import { parseRange, pruneOutside, rangeBounds, syncRecent, toDay } from '../src/sync.ts';
-import { monthlyStats, squarify } from '../src/treemap.ts';
+import { dailyStats, squarify } from '../src/treemap.ts';
 import { startFakeGoogle, startFakeImmich } from './fakes.ts';
 
 describe('parseItem', () => {
@@ -76,19 +76,26 @@ describe('sync range', () => {
 });
 
 describe('treemap', () => {
-  it('sums photos and bytes per local month, oldest first, counting sidecar imports', () => {
-    const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12).toISOString();
-    const stats = monthlyStats(
+  it('sums Google items per local day with exact Immich sizes and estimates for the rest', () => {
+    const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12);
+    const stats = dailyStats(
       [
-        { id: 'a', takenAt: at(2025, 3, 31), bytes: 100 },
-        { id: 'b', takenAt: at(2024, 12, 1), bytes: 50 },
-        { id: 'c', takenAt: at(2025, 3, 1), bytes: 25 },
+        { id: 'g1', takenAt: at(2025, 3, 31), video: false },
+        { id: 'g2', takenAt: at(2025, 3, 31), video: false },
+        { id: 'g3', takenAt: at(2024, 12, 1), video: true },
+        { id: 'g4', takenAt: at(2024, 12, 1), video: false },
+        { id: 'g5', takenAt: at(2024, 12, 1), video: true },
       ],
-      new Set(['a']),
+      { g1: 'a1', g3: 'a3', g4: 'gone' },
+      new Map([
+        ['a1', 100],
+        ['a3', 1000],
+      ]),
     );
     assert.deepEqual(stats, [
-      { month: '2024-12', count: 1, bytes: 50, google: 0 },
-      { month: '2025-03', count: 2, bytes: 125, google: 1 },
+      // g4 was imported but is no longer in Immich (trashed), so it is estimated like the rest.
+      { day: '2024-12-01', count: 3, videos: 2, imported: 1, bytes: 1000 + 100 + 1000, estimated: 2 },
+      { day: '2025-03-31', count: 2, videos: 0, imported: 1, bytes: 100 + 100, estimated: 1 },
     ]);
   });
 
@@ -273,9 +280,17 @@ describe('sidecar against fake Google Photos and Immich', () => {
       const assets = await t.client.assetSizes();
       assert.equal(assets.length, t.immich.state.assets.size - 1, 'trashed assets are left out');
       assert.ok(assets.every(({ bytes }) => bytes > 0));
-      const stats = monthlyStats(assets, new Set(Object.values(t.state.imported)));
-      assert.equal(stats.reduce((sum, m) => sum + m.google, 0), Object.keys(t.state.imported).length);
-      assert.deepEqual(stats[0], { month: toDay(new Date('2018-05-05T00:00:00.000Z')).slice(0, 7), count: 1, bytes: 7, google: 0 });
+      const sizes = new Map(assets.map(({ id, bytes }) => [id, bytes]));
+      // The full timeline read behind the per-period view: everything, with progress.
+      const progress: number[] = [];
+      const items = await t.driver.listSince(new Date(0), 2, (seen) => progress.push(seen));
+      assert.equal(items.length, 3);
+      assert.equal(progress.at(-1), 3);
+      const stats = dailyStats(items, t.state.imported, sizes);
+      assert.equal(stats.reduce((n, d) => n + d.count, 0), 3);
+      assert.equal(stats.reduce((n, d) => n + d.imported, 0), 3);
+      assert.equal(stats.reduce((n, d) => n + d.estimated, 0), 0);
+      assert.ok(stats.every((d) => d.bytes > 0));
     } finally {
       await t.close();
     }

@@ -86,7 +86,7 @@ export class GooglePhotos {
     }
   }
 
-  async listSince(cutoff: Date, maxStaleScrolls = 8): Promise<TimelineItem[]> {
+  async listSince(cutoff: Date, maxStaleScrolls = 8, onProgress?: (seen: number) => void): Promise<TimelineItem[]> {
     await this.open(urls.home(this.base));
     await this.page.waitForSelector(selectors.timelineItem, { state: 'attached', timeout: 60_000 });
     const { width, height } = await this.page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
@@ -114,6 +114,7 @@ export class GooglePhotos {
         break;
       }
       stale = seen.size === before ? stale + 1 : 0;
+      onProgress?.(seen.size);
       await this.page.mouse.wheel(0, 2500);
       await sleep(this.delayMs);
     }

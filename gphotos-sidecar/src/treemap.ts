@@ -1,19 +1,36 @@
 import { toDay } from './sync.ts';
 
-export type MonthStat = { month: string; count: number; bytes: number; google: number };
+export type DayStat = { day: string; count: number; videos: number; imported: number; bytes: number; estimated: number };
 
-/** Photos per local month (oldest first); `google` counts the ones this sidecar imported. */
-export const monthlyStats = (assets: { id: string; takenAt: string; bytes: number }[], imported: Set<string>) => {
-  const months = new Map<string, MonthStat>();
-  for (const { id, takenAt, bytes } of assets) {
-    const month = toDay(new Date(takenAt)).slice(0, 7);
-    const stat = months.get(month) ?? { month, count: 0, bytes: 0, google: 0 };
+/**
+ * Google Photos items per local day (oldest first). Bytes are exact for items already in Immich
+ * (`imported` maps Google id to Immich id, `sizes` maps Immich id to bytes); the rest get the average
+ * size of imported items of the same kind and are counted in `estimated`.
+ */
+export const dailyStats = (
+  items: { id: string; takenAt: Date; video: boolean }[],
+  imported: Record<string, string>,
+  sizes: Map<string, number>,
+) => {
+  const known = (id: string) => (imported[id] === undefined ? undefined : sizes.get(imported[id]));
+  const average = (video: boolean) => {
+    const list = items.filter((item) => item.video === video).flatMap((item) => known(item.id) ?? []);
+    return list.length > 0 ? list.reduce((a, b) => a + b, 0) / list.length : 0;
+  };
+  const guess = { photo: average(false), video: average(true) };
+  const days = new Map<string, DayStat>();
+  for (const { id, takenAt, video } of items) {
+    const day = toDay(takenAt);
+    const stat = days.get(day) ?? { day, count: 0, videos: 0, imported: 0, bytes: 0, estimated: 0 };
+    const bytes = known(id);
     stat.count++;
-    stat.bytes += bytes;
-    stat.google += imported.has(id) ? 1 : 0;
-    months.set(month, stat);
+    stat.videos += video ? 1 : 0;
+    stat.imported += bytes === undefined ? 0 : 1;
+    stat.estimated += bytes === undefined ? 1 : 0;
+    stat.bytes += Math.round(bytes ?? (video ? guess.video : guess.photo));
+    days.set(day, stat);
   }
-  return [...months.values()].toSorted((a, b) => a.month.localeCompare(b.month));
+  return [...days.values()].toSorted((a, b) => a.day.localeCompare(b.day));
 };
 
 /**

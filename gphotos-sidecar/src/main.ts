@@ -6,9 +6,9 @@ import { GooglePhotos, LoginRequiredError } from './google.ts';
 import { Immich } from './immich.ts';
 import { urls } from './selectors.ts';
 import { startWeb } from './web.ts';
-import { loadState, logAction, saveState } from './state.ts';
+import { loadLibrary, loadState, logAction, saveLibrary, saveState } from './state.ts';
 import { findOutside, pruneOutside, rangeBounds, syncRecent, toDay } from './sync.ts';
-import { monthlyStats } from './treemap.ts';
+import { dailyStats } from './treemap.ts';
 import type { SyncRange } from './state.ts';
 import { importTakeout } from './takeout.ts';
 
@@ -115,6 +115,35 @@ const syncAll = async (range?: SyncRange) => {
   }
 };
 
+let scanning: { seen: number } | null = null;
+
+/** Reads the whole Google Photos timeline (labels only, nothing downloaded) for the per-period view. */
+const scanLibrary = async () => {
+  if (scanning) {
+    return;
+  }
+  scanning = { seen: 0 };
+  const at = new Date().toISOString();
+  try {
+    const items = await withGoogle((google) => google.listSince(new Date(0), 8, (seen) => (scanning!.seen = seen)));
+    saveLibrary(paths.library, { at, items: items.map(({ id, takenAt, video }) => [id, takenAt.toISOString(), video ? 1 : 0]) });
+    state.lastScan = { at, ok: items.length, failed: 0 };
+    log({ action: 'scan-done', count: items.length });
+  } catch (error) {
+    state.loginRequired = error instanceof LoginRequiredError;
+    state.lastScan = { at, ok: 0, failed: 0, error: String(error) };
+    log({ action: 'scan-failed', error: String(error) });
+  } finally {
+    scanning = null;
+    save();
+  }
+};
+
+const libraryIsFresh = () => {
+  const library = loadLibrary(paths.library);
+  return !!library && Date.now() - new Date(library.at).getTime() < 20 * 60 * 60 * 1000;
+};
+
 const status = () => ({
   loggedIn: lastLoginCheck,
   loginRequired: state.loginRequired ?? false,
@@ -124,6 +153,7 @@ const status = () => ({
   range: currentRange(),
   lastSync: state.lastSync,
   lastDelete: state.lastDelete,
+  scan: { running: scanning?.seen ?? null, last: state.lastScan },
 });
 
 const checkLogin = async () => {
@@ -147,7 +177,22 @@ const serve = () =>
       return true;
     },
     preview: async (range) => (await findOutside({ immich: requireApiKey(), state, range })).length,
-    stats: async () => monthlyStats(await requireApiKey().assetSizes(), new Set(Object.values(state.imported))),
+    stats: async () => {
+      const library = loadLibrary(paths.library);
+      if (!library) {
+        return { at: null, days: [] };
+      }
+      const sizes = new Map((await requireApiKey().assetSizes()).map(({ id, bytes }) => [id, bytes]));
+      const items = library.items.map(([id, takenAt, video]) => ({ id, takenAt: new Date(takenAt), video: video === 1 }));
+      return { at: library.at, days: dailyStats(items, state.imported, sizes) };
+    },
+    scan: () => {
+      if (scanning) {
+        return false;
+      }
+      void scanLibrary();
+      return true;
+    },
   }).then((server) => {
     console.log(`Status page on http://127.0.0.1:${config.webPort}/`);
     return server;
@@ -187,6 +232,9 @@ const daemon = async () => {
     const today = now.toISOString().slice(0, 10);
     if (lastSyncDay === undefined || (now.getHours() >= config.syncHour && lastSyncDay !== today)) {
       await syncAll();
+      if (!libraryIsFresh()) {
+        await scanLibrary();
+      }
       lastSyncDay = today;
     }
     await deleteIfDue();
@@ -211,6 +259,7 @@ const commands: Record<string, () => Promise<unknown>> = {
     log({ action: 'takeout-done', ...summary });
   },
   sync: syncAll,
+  scan: scanLibrary,
   serve,
   delete: runDelete,
   daemon,

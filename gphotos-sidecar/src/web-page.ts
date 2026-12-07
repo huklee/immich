@@ -93,21 +93,17 @@ export const webPage = `<!doctype html>
   details ol { margin: 8px 0 0; padding-left: 20px; }
   code { font: 13px 'GoogleSansCode', ui-monospace, monospace; overflow-wrap: anywhere; background: var(--field); padding: 1px 6px; border-radius: 6px; }
 
-  .timeline { position: relative; height: 150px; touch-action: none; user-select: none; cursor: crosshair; }
-  .bars { position: absolute; inset: 0 0 22px; display: flex; align-items: flex-end; gap: 2px; }
-  .bars > div { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; }
-  .bars i { display: block; width: 100%; border-radius: 3px 3px 0 0; background: var(--bar-out); min-height: 2px; transition: background-color .15s; }
-  .bars .in i { background: var(--primary); }
-  .axis { position: absolute; left: 0; right: 0; bottom: 0; height: 18px; font-size: 12px; color: var(--muted); }
-  .axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .axis span.year { color: var(--text); font-weight: 500; transform: none; }
-  .sel { position: absolute; top: 0; bottom: 22px; background: color-mix(in srgb, var(--primary) 10%, transparent); border-radius: 6px; pointer-events: none; }
-  .handle { position: absolute; top: 0; bottom: 22px; width: 24px; margin-left: -12px; cursor: ew-resize; display: flex; align-items: center; justify-content: center; }
-  .handle::before { content: ''; position: absolute; top: 0; bottom: 0; left: 11px; width: 2px; background: var(--primary); border-radius: 1px; }
-  .handle::after { content: ''; position: relative; width: 14px; height: 30px; border-radius: 999px; background: var(--bg); border: 2px solid var(--primary); box-shadow: 0 1px 4px rgb(0 0 0 / .2); }
-  .handle:focus-visible { outline: none; }
-  .handle:focus-visible::after { background: var(--primary); }
-
+  .cal { display: grid; grid-template-columns: 52px repeat(12, minmax(0, 1fr)); gap: 4px; user-select: none; touch-action: none; }
+  .cal .mh { font-size: 12px; color: var(--muted); text-align: center; }
+  .cal .yr { border: 0; background: transparent; text-align: left; font-weight: 500; color: var(--text); padding: 0 6px; border-radius: 8px; cursor: pointer; font-variant-numeric: tabular-nums; }
+  .cal .yr:hover { color: var(--primary); background: var(--primary-soft); }
+  .mc { height: 40px; border: 0; border-radius: 8px; padding: 0; background: var(--field); color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color .12s, color .12s; }
+  .mc:hover { box-shadow: inset 0 0 0 2px var(--primary); }
+  .mc.empty { background: transparent; box-shadow: inset 0 0 0 1px var(--field-line); }
+  .mc.in { background: var(--primary-tint); color: var(--strong); box-shadow: none; }
+  .mc.edge { background: var(--primary); color: var(--on-primary); font-weight: 500; }
+  .mc.anchor { box-shadow: 0 0 0 3px var(--primary-tint); }
+  .mc:disabled { opacity: .3; cursor: default; box-shadow: none; background: transparent; }
   .summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 16px; padding: 16px 18px; border-radius: 14px; background: var(--primary-soft); }
   .span { font-size: 22px; font-weight: 500; color: var(--strong); margin: 0; font-variant-numeric: tabular-nums; }
   .counts { margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -116,9 +112,19 @@ export const webPage = `<!doctype html>
   .exact input { background: var(--field); border: 1px solid var(--field-line); border-radius: 10px; padding: 6px 10px; }
   .note { margin: 0; color: var(--muted); font-size: 13px; }
 
-  #map { position: relative; width: 100%; }
+  #map { position: relative; width: 100%; overflow: hidden; border-radius: 10px; }
+  .inner { position: absolute; inset: 0; transform-origin: 0 0; }
+  .group { position: absolute; border-radius: 10px; background: var(--field); }
+  .group-head { position: absolute; left: 0; right: 0; top: 0; height: 22px; padding: 0 8px; border: 0; background: transparent; text-align: left; font-size: 12px; font-weight: 500; color: var(--text); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 10px 10px 0 0; }
+  .group-head:hover { color: var(--primary); }
+  .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: 15px; }
+  .crumbs button { border: 0; background: transparent; color: var(--primary); padding: 2px 8px; border-radius: 8px; cursor: pointer; font-weight: 500; }
+  .crumbs button:hover { background: var(--primary-soft); }
+  .crumbs .sep { color: var(--muted); }
+  .crumbs b { padding: 2px 8px; font-weight: 500; color: var(--strong); }
   .cell { position: absolute; overflow: hidden; padding: 6px 8px; border: 0; border-radius: 8px; text-align: left; font-size: 12px; line-height: 1.3; color: var(--text); background: var(--cell-out); display: flex; flex-direction: column; align-items: flex-start; transition: background-color .15s; }
   .cell.in { background: var(--cell-in); }
+  .cell.none { background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--muted) 22%, transparent) 6px 8px); }
   button.cell { cursor: pointer; }
   button.cell:hover { outline: 2px solid var(--primary); outline-offset: -2px; }
   .cell b, .cell span { white-space: nowrap; }
@@ -138,6 +144,10 @@ export const webPage = `<!doctype html>
     .top { height: 60px; } .logo { font-size: 22px; } .logo img { width: 28px; height: 28px; }
     .card { padding: 16px; }
     .summary { grid-template-columns: minmax(0, 1fr); }
+    .cal { grid-template-columns: 34px repeat(12, minmax(0, 1fr)); gap: 2px; }
+    .mc { height: 32px; font-size: 10px; border-radius: 6px; }
+    .cal .mh { font-size: 10px; }
+    .cal .yr { font-size: 12px; padding: 0; }
     .span { font-size: 19px; }
   }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
@@ -166,8 +176,7 @@ export const webPage = `<!doctype html>
 
   <section class="card" aria-labelledby="h-range">
     <div class="card-head">
-      <div><h2 id="h-range">동기화 기간</h2><p>막대를 드래그하거나 양쪽 손잡이를 옮겨 기간을 고르세요</p></div>
-      <div class="seg" role="group" aria-label="막대와 칸 크기 기준"><button id="byBytes" aria-pressed="true">용량</button><button id="byCount" aria-pressed="false">장수</button></div>
+      <div><h2 id="h-range">동기화 기간</h2><p>월을 끌어서 고르거나, 시작 월과 끝 월을 차례로 누르세요. 연도를 누르면 그 해 전체</p></div>
     </div>
     <div class="chips" id="presets">
       <button class="chip" data-months="3">최근 3개월</button>
@@ -175,14 +184,9 @@ export const webPage = `<!doctype html>
       <button class="chip" data-months="12">1년</button>
       <button class="chip" data-months="24">2년</button>
       <button class="chip" data-months="36">3년</button>
+      <button class="chip" data-months="all">전체</button>
     </div>
-    <div class="timeline" id="timeline">
-      <div class="bars" id="bars"></div>
-      <div class="sel" id="sel"></div>
-      <div class="handle" id="hStart" role="slider" tabindex="0" aria-label="시작 월"></div>
-      <div class="handle" id="hEnd" role="slider" tabindex="0" aria-label="끝 월"></div>
-      <div class="axis" id="axis"></div>
-    </div>
+    <div class="cal" id="cal" role="group" aria-label="연도별 달력에서 동기화 기간 선택"></div>
     <form id="range" class="summary">
       <div>
         <p class="span" id="span">–</p>
@@ -194,16 +198,18 @@ export const webPage = `<!doctype html>
         <input type="date" id="to" aria-label="종료일(비우면 오늘까지)"> <span>비우면 오늘까지</span>
       </div>
     </form>
-    <p class="note">막대는 지금 Immich에 있는 사진 기준입니다. 기간 밖이 되는, Google에서 가져온 사진은 Immich 휴지통으로 옮깁니다(복구 가능). Google Photos에서는 아무것도 지우지 않으며, 매일 자동 동기화도 이 기간을 따릅니다.</p>
+    <p class="note">칸의 숫자는 Google Photos에 있는 그 달의 사진 수입니다. 기간 밖이 되는, Google에서 가져온 사진은 Immich 휴지통으로 옮깁니다(복구 가능). Google Photos에서는 아무것도 지우지 않으며, 매일 자동 동기화도 이 기간을 따릅니다.</p>
   </section>
 
   <section class="card" aria-labelledby="h-map">
     <div class="card-head">
-      <div><h2 id="h-map">기간별 사진</h2><p id="total">불러오는 중…</p></div>
-      <button id="up" class="btn" hidden>전체 보기</button>
+      <div><h2 id="h-map">기간별 사진</h2><p id="scanInfo">Google Photos 전체 기준</p></div>
+      <div class="row" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><div class="seg" role="group" aria-label="칸 크기 기준"><button id="byBytes" aria-pressed="true">용량</button><button id="byCount" aria-pressed="false">장수</button></div><button id="rescan" class="btn">Google 전체 다시 읽기</button></div>
     </div>
+    <nav class="crumbs" id="crumbs" aria-label="보고 있는 기간"></nav>
+    <p class="facts" id="total" style="margin:-8px 0 0"></p>
     <div id="map" role="group" aria-label="기간별 사진 트리맵"></div>
-    <div class="legend"><span><i style="background:var(--cell-in)"></i>선택한 기간</span><span><i style="background:var(--cell-out)"></i>기간 밖</span><span>칸을 누르면 그 해만 크게 봅니다</span></div>
+    <div class="legend"><span><i style="background:var(--cell-in)"></i>선택한 기간</span><span><i style="background:var(--cell-out)"></i>기간 밖</span><span><i class="cell none" style="position:static;padding:0"></i>아직 Immich에 없음</span><span>칸을 누르면 더 자세히, Esc로 한 단계 위로</span></div>
   </section>
 </main>
 
@@ -227,11 +233,13 @@ export const webPage = `<!doctype html>
   const sum = (list, key) => list.reduce((total, m) => total + m[key], 0);
   const thisMonth = dayOf(new Date()).slice(0, 7);
 
+  let days = [];
   let stats = [];
   let byMonth = new Map();
+  let scannedAt = null;
+  let wasScanning = false;
   let months = [];
   let metric = 'bytes';
-  let year = null;
   let loggedIn = null;
   let saved = null;
   let filled = false;
@@ -249,6 +257,18 @@ export const webPage = `<!doctype html>
     $('error').textContent = s.lastSync && s.lastSync.error ? '오류: ' + s.lastSync.error : '';
     $('sync').disabled = !!s.syncing;
     saved = s.range || null;
+    const scan = s.scan || {};
+    const running = scan.running !== null && scan.running !== undefined;
+    $('rescan').disabled = running;
+    $('scanInfo').textContent = running
+      ? 'Google 타임라인 읽는 중… ' + Number(scan.running).toLocaleString() + '장 (다운로드 없음)'
+      : scan.last && scan.last.error
+        ? '읽기 실패: ' + scan.last.error
+        : scannedAt || (scan.last && scan.last.at)
+          ? 'Google Photos 전체 기준 · ' + new Date(scannedAt || scan.last.at).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '에 읽음'
+          : 'Google Photos 전체를 아직 읽지 않았습니다';
+    if (wasScanning && !running) loadStats();
+    wasScanning = running;
     if (!filled && s.range) {
       filled = true;
       $('from').value = s.range.from;
@@ -265,23 +285,22 @@ export const webPage = `<!doctype html>
     e.target.disabled = false;
   });
 
-  // ---- range model: the date inputs are the source of truth, the timeline edits them by month ----
+  // ---- range model: the date inputs are the source of truth, the calendar edits them by month ----
   const monthIndex = (day) => months.indexOf(day.slice(0, 7));
+  // Rows: years that have photos, the years of the chosen dates, and the last two years.
   const buildMonths = () => {
-    const back = new Date();
-    back.setMonth(back.getMonth() - 35, 1);
-    let first = [dayOf(back).slice(0, 7), stats[0] ? stats[0].month : thisMonth, ($('from').value || thisMonth).slice(0, 7)].sort()[0];
+    const now = Number(thisMonth.slice(0, 4));
+    const years = new Set([now - 1, now, ...stats.map((m) => Number(m.month.slice(0, 4)))]);
+    for (const value of [$('from').value, $('to').value]) if (value) years.add(Number(value.slice(0, 4)));
     months = [];
-    for (let m = first; m <= thisMonth; ) {
-      months.push(m);
-      const d = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 1);
-      m = dayOf(d).slice(0, 7);
+    for (const y of [...years].sort((a, b) => a - b)) {
+      for (let m = 1; m <= 12; m++) months.push(y + '-' + pad(m));
     }
   };
   const selection = () => {
     const from = $('from').value;
     const to = $('to').value;
-    return { start: from ? Math.max(0, monthIndex(from)) : 0, end: to ? monthIndex(to) : months.length - 1 };
+    return { start: from ? Math.max(0, monthIndex(from)) : 0, end: to ? monthIndex(to) : months.indexOf(thisMonth) };
   };
   const inRange = (month) => {
     const from = $('from').value.slice(0, 7);
@@ -291,7 +310,7 @@ export const webPage = `<!doctype html>
     const a = Math.min(start, end);
     const b = Math.max(start, end);
     $('from').value = months[a] + '-01';
-    if (b >= months.length - 1) {
+    if (months[b] >= thisMonth) {
       $('to').value = '';
     } else {
       const last = new Date(Number(months[b].slice(0, 4)), Number(months[b].slice(5, 7)), 0);
@@ -300,97 +319,117 @@ export const webPage = `<!doctype html>
     update();
   };
 
-  // ---- timeline ----
-  const drawTimeline = () => {
-    const max = Math.max(1, ...months.map((m) => (byMonth.get(m) || { [metric]: 0 })[metric]));
-    $('bars').replaceChildren(...months.map((m) => {
-      const stat = byMonth.get(m) || { count: 0, bytes: 0 };
-      const col = document.createElement('div');
-      col.className = inRange(m) ? 'in' : '';
-      col.title = Number(m.slice(0, 4)) + '년 ' + Number(m.slice(5)) + '월: ' + stat.count.toLocaleString() + '장 · ' + size(stat.bytes);
-      const bar = document.createElement('i');
-      bar.style.height = Math.round((stat[metric] / max) * 100) + '%';
-      col.append(bar);
-      return col;
-    }));
-    const width = $('timeline').clientWidth;
-    const step = width / months.length;
-    const every = step >= 34 ? 1 : step >= 16 ? 3 : 6;
-    $('axis').replaceChildren(...months.flatMap((m, i) => {
-      const month = Number(m.slice(5));
-      const isYear = month === 1 || i === 0;
-      if (!isYear && (month - 1) % every !== 0) return [];
-      const label = document.createElement('span');
-      label.className = isYear ? 'year' : '';
-      label.textContent = isYear ? m.slice(0, 4) : month + '월';
-      label.style.left = (isYear ? i * step : (i + 0.5) * step) + 'px';
-      return [label];
-    }));
-    // Drop month labels that would collide with a year label.
-    const years = [...$('axis').querySelectorAll('.year')].map((el) => [el.offsetLeft, el.offsetLeft + el.offsetWidth]);
-    for (const el of $('axis').querySelectorAll('span:not(.year)')) {
-      const [left, right] = [el.offsetLeft, el.offsetLeft + el.offsetWidth];
-      if (years.some(([a, b]) => left < b + 6 && right > a - 6)) el.remove();
-    }
+  // ---- calendar: one row per year, one cell per month; drag, or click a start then an end ----
+  let anchor = null;
+  let dragFrom = null;
+  const compact = (n) => (n >= 10000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n));
+  const drawCalendar = () => {
     const { start, end } = selection();
-    const sel = $('sel');
-    sel.style.left = start * step + 'px';
-    sel.style.width = Math.max(0, (end - start + 1) * step) + 'px';
-    $('hStart').style.left = start * step + 'px';
-    $('hEnd').style.left = (end + 1) * step + 'px';
-    const name = (i) => Number(months[i].slice(0, 4)) + '년 ' + Number(months[i].slice(5)) + '월';
-    for (const [el, i] of [[$('hStart'), start], [$('hEnd'), end]]) {
-      el.setAttribute('aria-valuemin', '0');
-      el.setAttribute('aria-valuemax', String(months.length - 1));
-      el.setAttribute('aria-valuenow', String(i));
-      el.setAttribute('aria-valuetext', name(i));
+    const cells = [Object.assign(document.createElement('span'), { className: 'mh' })];
+    for (let k = 1; k <= 12; k++) cells.push(Object.assign(document.createElement('span'), { className: 'mh', textContent: k + '월' }));
+    for (let i = 0; i < months.length; i += 12) {
+      const y = months[i].slice(0, 4);
+      const year = Object.assign(document.createElement('button'), { type: 'button', className: 'yr', textContent: y, title: y + '년 전체 선택' });
+      year.dataset.year = y;
+      cells.push(year);
+      for (let j = i; j < i + 12; j++) {
+        const m = months[j];
+        const stat = byMonth.get(m);
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.className = 'mc' + (j >= start && j <= end ? ' in' : '') + (j === start || j === end ? ' edge' : '') + (j === anchor ? ' anchor' : '') + (stat ? '' : ' empty');
+        cell.dataset.i = String(j);
+        cell.disabled = m > thisMonth;
+        cell.textContent = stat ? compact(stat.count) : '';
+        cell.title = Number(y) + '년 ' + Number(m.slice(5)) + '월: ' + (stat ? stat.count.toLocaleString() + '장 · ' + (stat.estimated ? '약 ' : '') + size(stat.bytes) : '사진 없음');
+        cell.setAttribute('aria-label', cell.title);
+        cell.setAttribute('aria-pressed', String(j >= start && j <= end));
+        cells.push(cell);
+      }
+    }
+    $('cal').replaceChildren(...cells);
+  };
+  const cellAt = (e) => {
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const cell = el && el.closest('.mc');
+    return cell && !cell.disabled ? Number(cell.dataset.i) : null;
+  };
+  const lastIndex = () => months.indexOf(thisMonth);
+  // A first click marks the start; the next click (or the end of a drag) sets the end.
+  const pick = (i) => {
+    if (anchor === null) {
+      anchor = i;
+      setMonths(i, i);
+    } else {
+      const a = anchor;
+      anchor = null;
+      setMonths(a, i);
     }
   };
-  const indexAt = (clientX) => {
-    const rect = $('timeline').getBoundingClientRect();
-    return Math.max(0, Math.min(months.length - 1, Math.floor(((clientX - rect.left) / rect.width) * months.length)));
-  };
-  let drag = null;
-  $('timeline').addEventListener('pointerdown', (e) => {
-    const { start, end } = selection();
-    const i = indexAt(e.clientX);
-    drag = e.target === $('hStart') ? { fixed: end } : e.target === $('hEnd') ? { fixed: start } : { fixed: i };
-    $('timeline').setPointerCapture(e.pointerId);
-    setMonths(drag.fixed, i);
+  $('cal').addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('.yr')) return;
+    const i = cellAt(e);
+    if (i === null) return;
+    e.preventDefault();
+    if (anchor !== null) {
+      pick(i);
+      return;
+    }
+    dragFrom = i;
+    $('cal').setPointerCapture(e.pointerId);
+    setMonths(i, i);
   });
-  $('timeline').addEventListener('pointermove', (e) => { if (drag) setMonths(drag.fixed, indexAt(e.clientX)); });
-  const stop = () => { drag = null; };
-  $('timeline').addEventListener('pointerup', stop);
-  $('timeline').addEventListener('pointercancel', stop);
-  for (const [el, which] of [[$('hStart'), 'start'], [$('hEnd'), 'end']]) {
-    el.addEventListener('keydown', (e) => {
-      const step = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -12, PageUp: 12 }[e.key];
-      if (!step) return;
-      e.preventDefault();
-      const { start, end } = selection();
-      const move = (i) => Math.max(0, Math.min(months.length - 1, i + step));
-      if (which === 'start') setMonths(Math.min(move(start), end), end);
-      else setMonths(start, Math.max(move(end), start));
-      el.focus();
-    });
-  }
+  $('cal').addEventListener('pointermove', (e) => {
+    if (dragFrom === null) return;
+    const i = cellAt(e);
+    if (i !== null) setMonths(dragFrom, i);
+  });
+  const endDrag = (e) => {
+    if (dragFrom === null) return;
+    const i = cellAt(e);
+    if (i === null || i === dragFrom) {
+      anchor = dragFrom;
+      drawCalendar();
+    }
+    dragFrom = null;
+  };
+  $('cal').addEventListener('pointerup', endDrag);
+  $('cal').addEventListener('pointercancel', () => { dragFrom = null; });
+  $('cal').addEventListener('click', (e) => {
+    const year = e.target.closest('.yr');
+    if (year) {
+      const i = months.indexOf(year.dataset.year + '-01');
+      anchor = null;
+      setMonths(i, Math.min(i + 11, lastIndex()));
+      return;
+    }
+    // Keyboard (Enter/Space) arrives as a click without a pointer.
+    const cell = e.target.closest('.mc');
+    if (cell && e.detail === 0) {
+      pick(Number(cell.dataset.i));
+      $('cal').querySelector('[data-i="' + cell.dataset.i + '"]').focus();
+    }
+  });
 
   // ---- presets ----
+  const presetDay = (chip) => {
+    if (chip.dataset.months === 'all') return days.length ? days[0].day : months[0] + '-01';
+    const d = new Date();
+    d.setMonth(d.getMonth() - Number(chip.dataset.months));
+    return dayOf(d);
+  };
   for (const chip of $('presets').querySelectorAll('.chip')) {
     chip.addEventListener('click', () => {
-      const d = new Date();
-      d.setMonth(d.getMonth() - Number(chip.dataset.months));
-      $('from').value = dayOf(d);
+      $('from').value = presetDay(chip);
       $('to').value = '';
+      anchor = null;
       update();
     });
   }
   const presetFor = () => {
     if ($('to').value) return null;
     for (const chip of $('presets').querySelectorAll('.chip')) {
-      const d = new Date();
-      d.setMonth(d.getMonth() - Number(chip.dataset.months));
-      if (dayOf(d) === $('from').value) return chip;
+      if (presetDay(chip) === $('from').value) return chip;
     }
     return null;
   };
@@ -402,8 +441,8 @@ export const webPage = `<!doctype html>
     $('span').textContent = from ? longDay(from) + ' → ' + (to ? longDay(to) : '오늘') : '시작일을 고르세요';
     const inside = stats.filter((m) => inRange(m.month));
     const outside = stats.filter((m) => !inRange(m.month));
-    const moving = sum(outside, 'google');
-    $('counts').innerHTML = '<span>기간 안 <b>' + sum(inside, 'count').toLocaleString() + '장 · ' + size(sum(inside, 'bytes')) + '</b></span>' +
+    const moving = sum(outside, 'imported');
+    $('counts').innerHTML = '<span>기간 안 <b>' + sum(inside, 'count').toLocaleString() + '장 · ' + (sum(inside, 'estimated') ? '약 ' : '') + size(sum(inside, 'bytes')) + '</b></span>' +
       '<span>휴지통으로 <b>' + (moving ? '약 ' + moving.toLocaleString() + '장' : '없음') + '</b></span>';
     const unchanged = saved && saved.from === from && (saved.to || '') === to;
     $('sync').textContent = unchanged ? '지금 동기화' : '이 기간으로 동기화';
@@ -411,51 +450,171 @@ export const webPage = `<!doctype html>
     for (const chip of $('presets').querySelectorAll('.chip')) chip.setAttribute('aria-pressed', String(chip === active));
   };
 
-  // ---- treemap ----
-  const drawMap = () => {
-    const map = $('map');
-    if (!stats.length) return;
-    const years = [...new Set(stats.map((m) => m.month.slice(0, 4)))].filter((y) => !year || y === year);
-    const zoomed = years.length === 1;
-    const width = map.clientWidth;
-    const height = Math.max(260, Math.round(width * 0.5));
-    map.style.height = height + 'px';
-    const yearRects = squarify(years.map((y) => sum(stats.filter((m) => m.month.startsWith(y)), metric)), 0, 0, width, height);
-    const cells = years.flatMap((y, i) => {
-      const box = yearRects[i];
-      const list = stats.filter((m) => m.month.startsWith(y));
-      const gap = zoomed ? 0 : 3;
-      const rects = squarify(list.map((m) => m[metric]), box.x + gap, box.y + gap, Math.max(0, box.w - 2 * gap), Math.max(0, box.h - 2 * gap));
-      return list.map((m, j) => {
-        const r = rects[j];
-        const cell = document.createElement(zoomed ? 'div' : 'button');
-        cell.className = 'cell' + (inRange(m.month) ? ' in' : '');
-        Object.assign(cell.style, { left: r.x + 2 + 'px', top: r.y + 2 + 'px', width: Math.max(0, r.w - 4) + 'px', height: Math.max(0, r.h - 4) + 'px' });
-        const detail = m.count.toLocaleString() + '장 · ' + size(m.bytes);
-        cell.title = y + '년 ' + Number(m.month.slice(5)) + '월: ' + detail + ' (Google에서 가져온 사진 ' + m.google.toLocaleString() + '장)';
-        cell.setAttribute('aria-label', cell.title);
-        if (r.w > 40 && r.h > 24) {
-          const label = zoomed ? Number(m.month.slice(5)) + '월' : y.slice(2) + '년 ' + Number(m.month.slice(5)) + '월';
-          cell.innerHTML = '<b>' + label + '</b>' + (r.w > 84 && r.h > 44 ? '<span>' + detail + '</span>' : '');
-        }
-        if (!zoomed) cell.addEventListener('click', () => { year = y; $('up').hidden = false; drawMap(); $('up').focus(); });
-        return cell;
-      });
-    });
-    map.replaceChildren(...cells);
-    for (const label of map.querySelectorAll('.cell b')) {
-      if (label.scrollWidth > label.parentElement.clientWidth - 14) label.textContent = label.textContent.split(' ').pop();
+  // ---- treemap: Google items by year > month > day; click to drill down ----
+  const KEYS = ['count', 'bytes', 'imported', 'estimated', 'videos'];
+  let tree = null;
+  let view = null;
+  let rectOf = new Map();
+  const node = (key, label, parent) => ({ key, label, parent, count: 0, bytes: 0, imported: 0, estimated: 0, videos: 0, children: new Map() });
+  const child = (parent, key, label) => parent.children.get(key) || parent.children.set(key, node(key, label, parent)).get(key);
+  const nextLen = (key) => (key.length === 0 ? 4 : key.length === 4 ? 7 : 10);
+  const find = (key) => {
+    let n = tree;
+    for (const len of [4, 7, 10]) {
+      if (!n || key.length < len) break;
+      n = n.children.get(key.slice(0, len));
     }
-    const shown = stats.filter((m) => years.includes(m.month.slice(0, 4)));
-    $('total').textContent = (year ? year + '년 ' : 'Immich 전체 ') + sum(shown, 'count').toLocaleString() + '장 · ' + size(sum(shown, 'bytes'));
+    return n;
   };
-  $('up').addEventListener('click', () => { year = null; $('up').hidden = true; drawMap(); });
+  const buildTree = () => {
+    tree = node('', 'Google 전체', null);
+    for (const d of days) {
+      const y = child(tree, d.day.slice(0, 4), d.day.slice(0, 4) + '년');
+      const m = child(y, d.day.slice(0, 7), Number(d.day.slice(5, 7)) + '월');
+      const leaf = child(m, d.day, Number(d.day.slice(8)) + '일');
+      for (const n of [tree, y, m, leaf]) for (const k of KEYS) n[k] += d[k];
+    }
+    view = (view && find(view.key)) || tree;
+  };
+  const fullName = (n) => (n.key.length <= 4 ? n.label : n.key.length === 7 ? n.parent.label + ' ' + n.label : n.parent.parent.label + ' ' + n.parent.label + ' ' + n.label);
+  const keyInRange = (key) => {
+    const from = $('from').value;
+    return !!from && key >= from.slice(0, key.length) && key <= ($('to').value || '9999-12-31').slice(0, key.length);
+  };
+  const sizeText = (n) => (n.estimated ? '약 ' : '') + size(n.bytes);
+  const place = (el, r, inset) => Object.assign(el.style, { left: r.x + inset + 'px', top: r.y + inset + 'px', width: Math.max(0, r.w - 2 * inset) + 'px', height: Math.max(0, r.h - 2 * inset) + 'px' });
+  const describe = (n) => fullName(n) + ': ' + n.count.toLocaleString() + '장 · ' + sizeText(n) + (n.videos ? ' (동영상 ' + n.videos.toLocaleString() + ')' : '') + ' · Immich에 ' + n.imported.toLocaleString() + '장';
+  const leafCell = (n, r) => {
+    const target = n.children.size ? n : n.parent;
+    const clickable = target !== view;
+    const cell = document.createElement(clickable ? 'button' : 'div');
+    cell.className = 'cell' + (keyInRange(n.key) ? ' in' : '') + (n.imported === 0 ? ' none' : '');
+    place(cell, r, 2);
+    cell.title = describe(n);
+    cell.setAttribute('aria-label', cell.title);
+    if (r.w > 36 && r.h > 24) {
+      cell.innerHTML = '<b>' + n.label + '</b>' + (r.w > 84 && r.h > 44 ? '<span>' + n.count.toLocaleString() + '장 · ' + sizeText(n) + '</span>' : '');
+    }
+    if (clickable) cell.addEventListener('click', () => zoomTo(target));
+    return cell;
+  };
+  // Zoom in: the new level grows out of the clicked block. Zoom out: the old level shrinks back into its block.
+  const animate = (inner, r, zoomIn) => {
+    if (!r || r.w <= 0 || r.h <= 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const W = $('map').clientWidth;
+    const H = $('map').clientHeight;
+    inner.style.transform = zoomIn
+      ? 'translate(' + r.x + 'px,' + r.y + 'px) scale(' + r.w / W + ',' + r.h / H + ')'
+      : 'scale(' + W / r.w + ',' + H / r.h + ') translate(' + -r.x + 'px,' + -r.y + 'px)';
+    inner.style.opacity = '0.3';
+    inner.getBoundingClientRect();
+    inner.style.transition = 'transform .35s cubic-bezier(.2,.7,.2,1), opacity .35s ease';
+    inner.style.transform = '';
+    inner.style.opacity = '';
+  };
+  const drawMap = (motion) => {
+    const map = $('map');
+    if (!tree || !tree.count) {
+      map.style.height = '0px';
+      return;
+    }
+    const W = map.clientWidth;
+    const H = Math.max(280, Math.round(W * 0.55));
+    map.style.height = H + 'px';
+    const inner = document.createElement('div');
+    inner.className = 'inner';
+    rectOf = new Map();
+    const kids = [...view.children.values()];
+    const rects = squarify(kids.map((k) => k[metric]), 0, 0, W, H);
+    kids.forEach((k, i) => {
+      const r = rects[i];
+      rectOf.set(k.key, r);
+      const grand = [...k.children.values()];
+      if (grand.length > 0 && r.w > 70 && r.h > 60) {
+        const group = document.createElement('div');
+        group.className = 'group';
+        place(group, r, 2);
+        const head = document.createElement('button');
+        head.className = 'group-head';
+        head.textContent = k.label + ' · ' + k.count.toLocaleString() + '장 · ' + sizeText(k);
+        head.title = describe(k);
+        head.addEventListener('click', () => zoomTo(k));
+        group.append(head);
+        inner.append(group);
+        const sub = squarify(grand.map((c) => c[metric]), r.x + 2, r.y + 24, Math.max(0, r.w - 4), Math.max(0, r.h - 26));
+        grand.forEach((c, j) => inner.append(leafCell(c, sub[j])));
+      } else {
+        inner.append(leafCell(k, r));
+      }
+    });
+    map.replaceChildren(inner);
+    for (const label of map.querySelectorAll('.cell b')) {
+      if (label.scrollWidth > label.parentElement.clientWidth - 14) label.textContent = '';
+    }
+    if (motion) animate(inner, motion.rect, motion.zoomIn);
+    const path = [];
+    for (let n = view; n; n = n.parent) path.unshift(n);
+    $('crumbs').replaceChildren(...path.flatMap((n, i) => {
+      const parts = i > 0 ? [Object.assign(document.createElement('span'), { className: 'sep', textContent: '›' })] : [];
+      if (n === view) {
+        parts.push(Object.assign(document.createElement('b'), { textContent: n.label }));
+      } else {
+        const back = Object.assign(document.createElement('button'), { textContent: n.label });
+        back.addEventListener('click', () => zoomTo(n));
+        parts.push(back);
+      }
+      return parts;
+    }));
+    $('total').textContent = describe(view);
+  };
+  const zoomTo = (target) => {
+    if (!target || target === view) return;
+    const before = view;
+    if (target.key.startsWith(before.key)) {
+      // The clicked block in the current level, or the group on the path to it.
+      const rect = rectOf.get(target.key) || rectOf.get(target.key.slice(0, nextLen(before.key)));
+      view = target;
+      drawMap({ rect, zoomIn: true });
+    } else {
+      view = target;
+      drawMap(null);
+      drawMap({ rect: rectOf.get(before.key.slice(0, nextLen(view.key))), zoomIn: false });
+    }
+  };
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && view && view.parent && !$('confirm').open) zoomTo(view.parent);
+  });
+
+  const loadStats = () => fetch(base + 'stats').then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status)))).then((data) => {
+    days = data.days;
+    scannedAt = data.at;
+    const months = new Map();
+    for (const d of days) {
+      const key = d.day.slice(0, 7);
+      const m = months.get(key) || months.set(key, { month: key, count: 0, bytes: 0, imported: 0, estimated: 0, videos: 0 }).get(key);
+      for (const k of KEYS) m[k] += d[k];
+    }
+    stats = [...months.values()];
+    byMonth = months;
+    buildTree();
+    buildMonths();
+    update();
+    if (!scannedAt) {
+      $('total').textContent = '"Google 전체 다시 읽기"를 누르면 타임라인을 훑어 기간별 장수를 셉니다(다운로드 없음, 몇 분 걸릴 수 있음).';
+    }
+  }).catch((err) => { $('total').textContent = '통계를 불러오지 못했습니다: ' + err.message; });
+  $('rescan').addEventListener('click', async () => {
+    $('rescan').disabled = true;
+    try { await post('scan'); } catch (err) { $('scanInfo').textContent = '읽기 시작 실패: ' + err.message; }
+    await refresh();
+  });
 
   const update = () => {
-    if (months.length === 0 || ($('from').value && monthIndex($('from').value) < 0)) buildMonths();
-    drawTimeline();
+    const missing = (value) => !!value && monthIndex(value) < 0;
+    if (months.length === 0 || missing($('from').value) || missing($('to').value)) buildMonths();
+    drawCalendar();
     drawSummary();
-    drawMap();
+    drawMap(null);
   };
   const setMetric = (next) => {
     metric = next;
@@ -469,13 +628,7 @@ export const webPage = `<!doctype html>
   $('to').addEventListener('input', update);
   addEventListener('resize', update);
 
-  fetch(base + 'stats').then((r) => (r.ok ? r.json() : Promise.reject(new Error(r.status)))).then((data) => {
-    stats = data;
-    byMonth = new Map(stats.map((m) => [m.month, m]));
-    buildMonths();
-    update();
-    if (!stats.length) $('total').textContent = 'Immich에 사진이 없습니다.';
-  }).catch((err) => { $('total').textContent = '통계를 불러오지 못했습니다: ' + err.message; });
+  loadStats();
 
   // ---- sync with an in-page confirmation ----
   const ask = (span, remove) => new Promise((resolve) => {

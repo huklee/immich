@@ -24,6 +24,7 @@ export const dataDir = process.env.GPHOTOS_SIDECAR_DIR ?? join(homedir(), 'Libra
 export const paths = {
   config: join(dataDir, 'config.json'),
   state: join(dataDir, 'state.json'),
+  library: join(dataDir, 'library.json'),
   actions: join(dataDir, 'actions.log'),
   profile: join(dataDir, 'chrome-profile'),
   downloads: join(dataDir, 'downloads'),

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { SyncRange } from './state.ts';
 import { parseRange } from './sync.ts';
-import type { MonthStat } from './treemap.ts';
+import type { DayStat } from './treemap.ts';
 import { webPage } from './web-page.ts';
 
 export const PREFIX = '/gphotos';
@@ -19,8 +19,10 @@ export type WebDeps = {
   sync: (range?: SyncRange) => boolean;
   /** How many imported photos a window would move to the Immich trash. */
   preview: (range: SyncRange) => Promise<number>;
-  /** Photos and bytes per month in the Immich library. */
-  stats: () => Promise<MonthStat[]>;
+  /** Google Photos items per day (from the last full timeline read) with Immich sizes. */
+  stats: () => Promise<{ at: string | null; days: DayStat[] }>;
+  /** Starts a full read of the Google Photos timeline; false while one is running. */
+  scan: () => boolean;
 };
 
 const readJson = async (req: IncomingMessage): Promise<unknown> => {
@@ -138,6 +140,14 @@ export const startWeb = async (deps: WebDeps): Promise<Server> => {
           }
           if (!deps.sync(range)) {
             send(res, 409, { error: 'a sync is already running' });
+            return;
+          }
+          send(res, 202, { ok: true });
+          return;
+        }
+        case 'POST /scan': {
+          if (!deps.scan()) {
+            send(res, 409, { error: 'a scan is already running' });
             return;
           }
           send(res, 202, { ok: true });
