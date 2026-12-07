@@ -1,4 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { SyncRange } from './state.ts';
+import { parseRange } from './sync.ts';
 import { webPage } from './web-page.ts';
 
 export const PREFIX = '/gphotos';
@@ -8,7 +10,29 @@ export type WebDeps = {
   immichUrl: string;
   status: () => Record<string, unknown>;
   checkLogin: () => Promise<boolean>;
-  sync: () => void;
+  /** Starts a sync (optionally with a new window); false while one is already running. */
+  sync: (range?: SyncRange) => boolean;
+  /** How many imported photos a window would move to the Immich trash. */
+  preview: (range: SyncRange) => Promise<number>;
+};
+
+const readJson = async (req: IncomingMessage): Promise<unknown> => {
+  let body = '';
+  for await (const chunk of req) {
+    body += chunk;
+    if (body.length > 10_000) {
+      throw new Error('body too large');
+    }
+  }
+  return body ? JSON.parse(body) : undefined;
+};
+
+const rangeOrError = (res: ServerResponse, body: unknown) => {
+  try {
+    return parseRange(body);
+  } catch (error) {
+    send(res, 400, { error: (error as Error).message });
+  }
 };
 
 export const stripPrefix = (url: string) => {
@@ -90,8 +114,23 @@ export const startWeb = async (deps: WebDeps): Promise<Server> => {
           return;
         }
         case 'POST /sync': {
-          deps.sync();
+          const body = await readJson(req);
+          const range = body === undefined ? undefined : rangeOrError(res, body);
+          if (body !== undefined && !range) {
+            return;
+          }
+          if (!deps.sync(range)) {
+            send(res, 409, { error: 'a sync is already running' });
+            return;
+          }
           send(res, 202, { ok: true });
+          return;
+        }
+        case 'POST /preview': {
+          const range = rangeOrError(res, await readJson(req));
+          if (range) {
+            send(res, 200, { remove: await deps.preview(range) });
+          }
           return;
         }
         default: {

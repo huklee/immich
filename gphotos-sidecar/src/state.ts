@@ -7,7 +7,11 @@ export type State = {
   loginRequired: boolean;
   lastSync?: RunSummary;
   lastDelete?: RunSummary;
+  /** Chosen sync window as local YYYY-MM-DD days; unset = the configured default. */
+  range?: SyncRange;
 };
+
+export type SyncRange = { from: string; to?: string };
 
 export const loadState = (path: string): State =>
   existsSync(path)

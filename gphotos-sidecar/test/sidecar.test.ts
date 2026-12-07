@@ -11,7 +11,7 @@ import { GooglePhotos, LoginRequiredError } from '../src/google.ts';
 import { Immich } from '../src/immich.ts';
 import { parseItem, urls } from '../src/selectors.ts';
 import type { State } from '../src/state.ts';
-import { syncRecent } from '../src/sync.ts';
+import { parseRange, pruneOutside, rangeBounds, syncRecent, toDay } from '../src/sync.ts';
 import { startFakeGoogle, startFakeImmich } from './fakes.ts';
 
 describe('parseItem', () => {
@@ -52,6 +52,25 @@ describe('syncCutoff', () => {
 
   it('uses an explicit start date', () => {
     assert.deepEqual(syncCutoff({ syncFrom: '2026-01-01', syncDays: 365 }), new Date('2026-01-01'));
+  });
+});
+
+describe('sync range', () => {
+  it('accepts a start day with an optional end day and rejects anything else', () => {
+    assert.deepEqual(parseRange({ from: '2025-01-01' }), { from: '2025-01-01' });
+    assert.deepEqual(parseRange({ from: '2025-01-01', to: '' }), { from: '2025-01-01' });
+    assert.deepEqual(parseRange({ from: '2025-01-01', to: '2025-06-30' }), { from: '2025-01-01', to: '2025-06-30' });
+    for (const bad of [undefined, {}, { from: '2025-1-1' }, { from: '2025-13-40' }, { from: 5 }, { from: '2025-06-30', to: '2025-01-01' }, { from: '2025-01-01', to: 'x' }]) {
+      assert.throws(() => parseRange(bad));
+    }
+  });
+
+  it('turns days into a local-midnight window with an exclusive end', () => {
+    const { from, until } = rangeBounds({ from: '2025-01-01', to: '2025-01-31' });
+    assert.equal(from.getTime(), new Date(2025, 0, 1).getTime());
+    assert.equal(until?.getTime(), new Date(2025, 1, 1).getTime());
+    assert.equal(rangeBounds({ from: '2025-01-01' }).until, undefined);
+    assert.equal(toDay(new Date(2025, 0, 9, 23, 59)), '2025-01-09');
   });
 });
 
@@ -139,6 +158,82 @@ describe('sidecar against fake Google Photos and Immich', () => {
       });
       assert.equal(again.ok, 0);
       assert.equal(t.google.state.downloads.length, 2);
+    } finally {
+      await t.close();
+    }
+  });
+
+  const syncWith = (t: Awaited<ReturnType<typeof setup>>, cutoff: Date, until?: Date) =>
+    syncRecent({
+      google: t.driver,
+      immich: t.client,
+      state: t.state,
+      save: () => {},
+      log: () => {},
+      cutoff,
+      until,
+      limit: 10,
+      downloadDir: mkdtempSync(join(tmpdir(), 'sidecar-')),
+      googleBase: t.google.url,
+    });
+
+  it('imports only photos inside a window with an end date', async () => {
+    const t = await setup();
+    try {
+      const summary = await syncWith(t, new Date('2019-01-01T00:00:00'), new Date('2021-01-01T00:00:00'));
+      assert.deepEqual(summary, { found: 1, pending: 0, ok: 1, failed: 0, stopped: false });
+      assert.deepEqual(Object.keys(t.state.imported), ['old3']);
+    } finally {
+      await t.close();
+    }
+  });
+
+  it('trashes imported photos outside the window in Immich only, and restores them when back in range', async () => {
+    const t = await setup();
+    try {
+      await syncWith(t, new Date('2019-01-01T00:00:00'));
+      assert.deepEqual(Object.keys(t.state.imported).toSorted(), ['live2', 'new1', 'old3']);
+      const old = t.state.imported.old3;
+      // A photo that did not come from the sidecar is never touched.
+      t.immich.state.assets.set('phone-1', { deviceAssetId: 'phone', fileCreatedAt: '2018-05-05T00:00:00.000Z', trashed: false });
+
+      const removed = await pruneOutside({
+        immich: t.client,
+        state: t.state,
+        save: () => {},
+        log: (entry) => t.log.push(entry),
+        range: { from: toDay(new Date(recent.getTime() - 24 * 60 * 60 * 1000)) },
+      });
+
+      assert.equal(removed, 1);
+      assert.deepEqual(t.immich.state.trashed, [old]);
+      assert.deepEqual(t.immich.state.dequeued, [old], 'out of the deletion queue so it never becomes a Google delete');
+      assert.deepEqual(Object.keys(t.state.imported).toSorted(), ['live2', 'new1']);
+      assert.deepEqual(t.google.state.deleted, [], 'Google Photos is untouched');
+      assert.equal(t.immich.state.assets.get('phone-1')!.trashed, false);
+
+      await syncWith(t, new Date('2019-01-01T00:00:00'));
+      assert.deepEqual(t.immich.state.restored, [old]);
+      assert.equal(t.state.imported.old3, old);
+      assert.equal(t.immich.state.assets.get(old)!.trashed, false);
+    } finally {
+      await t.close();
+    }
+  });
+
+  it('keeps photos inside a closed window and trashes both sides of it', async () => {
+    const t = await setup();
+    try {
+      await syncWith(t, new Date('2019-01-01T00:00:00'));
+      const removed = await pruneOutside({
+        immich: t.client,
+        state: t.state,
+        save: () => {},
+        log: () => {},
+        range: { from: '2019-06-01', to: '2020-06-01' },
+      });
+      assert.equal(removed, 2);
+      assert.deepEqual(Object.keys(t.state.imported), ['old3']);
     } finally {
       await t.close();
     }
