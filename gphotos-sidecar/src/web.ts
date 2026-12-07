@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { SyncRange } from './state.ts';
 import { parseRange } from './sync.ts';
+import type { MonthStat } from './treemap.ts';
 import { webPage } from './web-page.ts';
 
 export const PREFIX = '/gphotos';
@@ -14,6 +15,8 @@ export type WebDeps = {
   sync: (range?: SyncRange) => boolean;
   /** How many imported photos a window would move to the Immich trash. */
   preview: (range: SyncRange) => Promise<number>;
+  /** Photos and bytes per month in the Immich library. */
+  stats: () => Promise<MonthStat[]>;
 };
 
 const readJson = async (req: IncomingMessage): Promise<unknown> => {
@@ -107,6 +110,10 @@ export const startWeb = async (deps: WebDeps): Promise<Server> => {
         }
         case 'GET /status': {
           send(res, 200, deps.status());
+          return;
+        }
+        case 'GET /stats': {
+          send(res, 200, await deps.stats());
           return;
         }
         case 'POST /check': {

@@ -12,6 +12,7 @@ import { Immich } from '../src/immich.ts';
 import { parseItem, urls } from '../src/selectors.ts';
 import type { State } from '../src/state.ts';
 import { parseRange, pruneOutside, rangeBounds, syncRecent, toDay } from '../src/sync.ts';
+import { monthlyStats, squarify } from '../src/treemap.ts';
 import { startFakeGoogle, startFakeImmich } from './fakes.ts';
 
 describe('parseItem', () => {
@@ -71,6 +72,48 @@ describe('sync range', () => {
     assert.equal(until?.getTime(), new Date(2025, 1, 1).getTime());
     assert.equal(rangeBounds({ from: '2025-01-01' }).until, undefined);
     assert.equal(toDay(new Date(2025, 0, 9, 23, 59)), '2025-01-09');
+  });
+});
+
+describe('treemap', () => {
+  it('sums photos and bytes per local month, oldest first, counting sidecar imports', () => {
+    const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12).toISOString();
+    const stats = monthlyStats(
+      [
+        { id: 'a', takenAt: at(2025, 3, 31), bytes: 100 },
+        { id: 'b', takenAt: at(2024, 12, 1), bytes: 50 },
+        { id: 'c', takenAt: at(2025, 3, 1), bytes: 25 },
+      ],
+      new Set(['a']),
+    );
+    assert.deepEqual(stats, [
+      { month: '2024-12', count: 1, bytes: 50, google: 0 },
+      { month: '2025-03', count: 2, bytes: 125, google: 1 },
+    ]);
+  });
+
+  it('tiles the whole box with areas in proportion and no overlaps', () => {
+    const values = [500, 3, 120, 60, 60, 1, 900, 45];
+    const rects = squarify(values, 10, 20, 640, 384);
+    const total = values.reduce((a, b) => a + b, 0);
+    let area = 0;
+    for (const [i, r] of rects.entries()) {
+      assert.ok(Math.abs(r.w * r.h - (values[i] / total) * 640 * 384) < 1e-6, `area of ${i}`);
+      assert.ok(r.x >= 10 - 1e-9 && r.y >= 20 - 1e-9 && r.x + r.w <= 650 + 1e-6 && r.y + r.h <= 404 + 1e-6, `inside: ${i}`);
+      for (const q of rects.slice(i + 1)) {
+        const overlap = Math.min(r.x + r.w, q.x + q.w) - Math.max(r.x, q.x) > 1e-6 && Math.min(r.y + r.h, q.y + q.h) - Math.max(r.y, q.y) > 1e-6;
+        assert.ok(!overlap, `no overlap with ${i}`);
+      }
+      area += r.w * r.h;
+    }
+    assert.ok(Math.abs(area - 640 * 384) < 1e-6);
+    // Squarified, not sliced: the textbook example (Bruls et al.) stays under 1:3.
+    assert.ok(squarify([6, 6, 4, 3, 2, 2, 1], 0, 0, 6, 4).every((r) => Math.max(r.w / r.h, r.h / r.w) < 3));
+  });
+
+  it('works as plain JS once inlined into the status page', () => {
+    const inlined = new Function(`return ${squarify.toString()}`)() as typeof squarify;
+    assert.deepEqual(inlined([1, 1], 0, 0, 2, 1), squarify([1, 1], 0, 0, 2, 1));
   });
 });
 
@@ -216,6 +259,23 @@ describe('sidecar against fake Google Photos and Immich', () => {
       assert.deepEqual(t.immich.state.restored, [old]);
       assert.equal(t.state.imported.old3, old);
       assert.equal(t.immich.state.assets.get(old)!.trashed, false);
+    } finally {
+      await t.close();
+    }
+  });
+
+  it('reads every live asset with its taken date and file size for the treemap', async () => {
+    const t = await setup();
+    try {
+      await syncWith(t, new Date('2019-01-01T00:00:00'));
+      t.immich.state.assets.set('phone-1', { deviceAssetId: 'phone', fileCreatedAt: '2018-05-05T00:00:00.000Z', trashed: false, bytes: 7 });
+      t.immich.state.assets.set('gone-1', { deviceAssetId: 'gone', fileCreatedAt: '2018-05-05T00:00:00.000Z', trashed: true, bytes: 9 });
+      const assets = await t.client.assetSizes();
+      assert.equal(assets.length, t.immich.state.assets.size - 1, 'trashed assets are left out');
+      assert.ok(assets.every(({ bytes }) => bytes > 0));
+      const stats = monthlyStats(assets, new Set(Object.values(t.state.imported)));
+      assert.equal(stats.reduce((sum, m) => sum + m.google, 0), Object.keys(t.state.imported).length);
+      assert.deepEqual(stats[0], { month: toDay(new Date('2018-05-05T00:00:00.000Z')).slice(0, 7), count: 1, bytes: 7, google: 0 });
     } finally {
       await t.close();
     }

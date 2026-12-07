@@ -8,6 +8,7 @@ import { urls } from './selectors.ts';
 import { startWeb } from './web.ts';
 import { loadState, logAction, saveState } from './state.ts';
 import { findOutside, pruneOutside, rangeBounds, syncRecent, toDay } from './sync.ts';
+import { monthlyStats } from './treemap.ts';
 import type { SyncRange } from './state.ts';
 import { importTakeout } from './takeout.ts';
 
@@ -146,6 +147,7 @@ const serve = () =>
       return true;
     },
     preview: async (range) => (await findOutside({ immich: requireApiKey(), state, range })).length,
+    stats: async () => monthlyStats(await requireApiKey().assetSizes(), new Set(Object.values(state.imported))),
   }).then((server) => {
     console.log(`Status page on http://127.0.0.1:${config.webPort}/`);
     return server;

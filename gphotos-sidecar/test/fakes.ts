@@ -97,7 +97,7 @@ export const startFakeImmich = async () => {
     results: [] as { assetId: string; success: boolean; error?: string }[],
     reports: 0,
     apiKeys: new Set<string>(),
-    assets: new Map<string, { deviceAssetId: string; fileCreatedAt: string; trashed: boolean }>(),
+    assets: new Map<string, { deviceAssetId: string; fileCreatedAt: string; trashed: boolean; bytes?: number }>(),
     trashed: [] as string[],
     restored: [] as string[],
     dequeued: [] as string[],
@@ -128,7 +128,7 @@ export const startFakeImmich = async () => {
         return;
       }
       const id = `asset-${++next}`;
-      state.assets.set(id, { deviceAssetId, fileCreatedAt: String(form.get('fileCreatedAt')), trashed: false });
+      state.assets.set(id, { deviceAssetId, fileCreatedAt: String(form.get('fileCreatedAt')), trashed: false, bytes: file.size });
       json(201, { id, status: 'created' });
       return;
     }
@@ -136,7 +136,7 @@ export const startFakeImmich = async () => {
       const { takenBefore, takenAfter, size, page } = JSON.parse(body.toString());
       const ids = [...state.assets]
         .filter(([, a]) => !a.trashed && (!takenBefore || a.fileCreatedAt <= takenBefore) && (!takenAfter || a.fileCreatedAt >= takenAfter))
-        .map(([id]) => ({ id }));
+        .map(([id, a]) => ({ id, fileCreatedAt: a.fileCreatedAt, exifInfo: { fileSizeInByte: a.bytes ?? 0 } }));
       const items = ids.slice((page - 1) * size, page * size);
       json(200, { assets: { items, nextPage: page * size < ids.length ? String(page + 1) : null } });
       return;
