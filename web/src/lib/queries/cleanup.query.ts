@@ -6,6 +6,7 @@ import {
   getCleanupQueue,
   getCleanupScopes,
   keepCleanupAssets,
+  runCleanup,
   unkeepCleanupAssets,
 } from '@immich/sdk';
 import { queryOptions } from '@tanstack/svelte-query';
@@ -37,6 +38,12 @@ export const enqueueCleanupMutation = () =>
   asMutation(enqueueCleanupAssets, {
     onSuccess: invalidateCleanup,
     meta: { error: { toast: 'errors.unable_to_queue_for_deletion' } },
+  });
+
+export const runCleanupMutation = () =>
+  asMutation(runCleanup, {
+    onSuccess: invalidateCleanup,
+    meta: { success: { toast: 'cleanup_delete_now_started' }, error: { toast: 'errors.unable_to_run_cleanup' } },
   });
 
 export const dequeueCleanupMutation = () =>
