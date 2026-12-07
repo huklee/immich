@@ -2,12 +2,14 @@
   import UserPageLayout from '#lib/components/layouts/UserPageLayout.svelte';
   import { authManager } from '#lib/managers/auth-manager.svelte.ts';
   import { dequeueCleanupMutation, getCleanupQueueQuery, runCleanupMutation } from '#lib/queries/cleanup.query.ts';
-  import { createPreloadedQuery, executeMutation } from '#lib/queries/client.ts';
+  import { createPreloadedQuery, executeMutation, queryClient } from '#lib/queries/client.ts';
+  import { updateAdminConfigMutation } from '#lib/queries/config-admin.query.ts';
+  import { QueryKeys } from '#lib/queries/query-keys.ts';
   import { Route } from '#lib/route.ts';
   import { getAssetMediaUrl } from '#lib/utils.ts';
   import { getByteUnitString } from '#lib/utils/byte-units.ts';
-  import { AssetMediaSize, CleanupQueueStatus } from '@immich/sdk';
-  import { Alert, Button, Checkbox, IconButton, Text } from '@immich/ui';
+  import { AssetMediaSize, CleanupQueueStatus, getAdminConfig } from '@immich/sdk';
+  import { Alert, Button, Checkbox, IconButton, Switch, Text, modalManager } from '@immich/ui';
   import { mdiArrowLeft, mdiClose, mdiDeleteForeverOutline } from '@mdi/js';
   import { DateTime } from 'luxon';
   import { locale, t } from 'svelte-i18n';
@@ -52,6 +54,31 @@
       .setLocale($locale ?? 'en')
       .toLocaleString(format);
 
+  // Follows the server value; a cancelled confirmation puts the switch back.
+  let dryRun = $derived(query.data.dryRun);
+  const setDryRun = async (value: boolean) => {
+    const confirmed =
+      value ||
+      (await modalManager.showDialog({
+        title: $t('cleanup_dry_run_off'),
+        prompt: $t('cleanup_dry_run_off_confirmation'),
+        confirmText: $t('cleanup_dry_run_off'),
+        confirmColor: 'danger',
+      }));
+    if (!confirmed) {
+      dryRun = query.data.dryRun;
+      return;
+    }
+    const { cleanup } = await getAdminConfig();
+    await executeMutation(
+      updateAdminConfigMutation,
+      { cleanup: { ...cleanup, dryRun: value } },
+      {
+        onSettled: () => void queryClient.invalidateQueries({ queryKey: QueryKeys.cleanup() }),
+      },
+    );
+  };
+
   const cancel = (ids: string[]) => executeMutation(dequeueCleanupMutation, [{ bulkIdsDto: { ids } }]);
 
   // Starts the same run the schedule does; Google-linked items are deleted by the sidecar on its next poll.
@@ -92,6 +119,15 @@
   {/snippet}
 
   <div class="m-auto flex w-full max-w-2xl flex-col gap-4 py-5">
+    {#if authManager.user.isAdmin}
+      <label class="flex items-center justify-between gap-3">
+        <span class="flex flex-col">
+          <Text fontWeight="semi-bold">{$t('cleanup_dry_run')}</Text>
+          <Text size="small" color="muted">{$t('cleanup_dry_run_description')}</Text>
+        </span>
+        <Switch bind:checked={dryRun} onCheckedChange={setDryRun} />
+      </label>
+    {/if}
     {#if query.data.dryRun}
       <Alert color="warning" size="small" title={$t('cleanup_dry_run_notice')} />
     {/if}
