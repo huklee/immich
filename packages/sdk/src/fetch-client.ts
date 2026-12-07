@@ -1759,6 +1759,10 @@ export type CleanupQueueResultsDto = {
     /** Results of the Google Photos deletes */
     results: CleanupQueueResultItemDto[];
 };
+export type CleanupRunDto = {
+    /** Queued asset IDs to delete now. Omit to run the whole queue */
+    ids?: string[];
+};
 export type CleanupScopeResponseDto = {
     /** Total size of the assets in bytes */
     bytes: number;
@@ -5822,11 +5826,14 @@ export function reportCleanupResults({ cleanupQueueResultsDto }: {
 /**
  * Run the cleanup queue now
  */
-export function runCleanup(opts?: Oazapfts.RequestOpts) {
-    return oazapfts.ok(oazapfts.fetchText("/cleanup/run", {
+export function runCleanup({ cleanupRunDto }: {
+    cleanupRunDto: CleanupRunDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText("/cleanup/run", oazapfts.json({
         ...opts,
-        method: "POST"
-    }));
+        method: "POST",
+        body: cleanupRunDto
+    })));
 }
 /**
  * Get cleanup scopes

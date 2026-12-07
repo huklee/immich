@@ -109,6 +109,18 @@ export const mapCleanupQueueItem = (row: CleanupQueueRow) => ({
   localDateTime: new Date(row.localDateTime),
 });
 
+export class CleanupRunDto extends createZodDto(
+  z
+    .object({
+      ids: z
+        .array(z.uuidv4())
+        .min(1)
+        .optional()
+        .describe('Queued asset IDs to delete now. Omit to run the whole queue'),
+    })
+    .meta({ id: 'CleanupRunDto' }),
+) {}
+
 export class CleanupQueueResultsDto extends createZodDto(
   z
     .object({

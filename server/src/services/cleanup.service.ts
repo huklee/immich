@@ -10,6 +10,7 @@ import {
   CleanupQueueQueryDto,
   CleanupQueueResponseDto,
   CleanupQueueResultsDto,
+  CleanupRunDto,
   CleanupScopeResponseDto,
   mapCleanupAsset,
   mapCleanupQueueItem,
@@ -28,6 +29,7 @@ import { CleanupCursor, CleanupOptions } from 'src/repositories/cleanup.reposito
 import type { ArgOf } from 'src/repositories/event.repository.js';
 import { Resource } from 'src/resource-paths.js';
 import { BaseService } from 'src/services/base.service.js';
+import type { JobOf } from 'src/types.js';
 import { handlePromiseError } from 'src/utils/misc.js';
 
 const encodeCursor = ({ score, id }: CleanupCursor) => `${score}_${id}`;
@@ -66,18 +68,21 @@ export class CleanupService extends BaseService {
     this.cronRepository.update({ name: 'cleanupQueue', expression: cleanup.cronExpression, start: cleanup.enabled });
   }
 
-  async runNow(): Promise<void> {
-    await this.jobRepository.queue({ name: JobName.CleanupQueueRun });
+  async runNow(auth: AuthDto, { ids }: CleanupRunDto = {}): Promise<void> {
+    if (ids) {
+      await this.requireAccess({ auth, permission: Permission.AssetDelete, ids });
+    }
+    await this.jobRepository.queue({ name: JobName.CleanupQueueRun, data: ids ? { ids } : undefined });
   }
 
   @OnJob({ name: JobName.CleanupQueueRun, queue: QueueName.BackgroundTask })
-  async handleQueueRun(): Promise<JobStatus> {
+  async handleQueueRun({ ids }: JobOf<JobName.CleanupQueueRun> = {}): Promise<JobStatus> {
     const { cleanup } = await this.getConfig({ withCache: false });
     if (!cleanup.enabled) {
       return JobStatus.Skipped;
     }
 
-    const batch = await this.cleanupRepository.getRunBatch(cleanup.runLimit);
+    const batch = await this.cleanupRepository.getRunBatch(cleanup.runLimit, ids);
     const google = batch.filter((item) => item.google);
     const local = batch.filter((item) => !item.google);
 

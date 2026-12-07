@@ -281,8 +281,8 @@ export class CleanupRepository {
       .execute() as Promise<CleanupQueueRow[]>;
   }
 
-  @GenerateSql({ params: [300] })
-  getRunBatch(limit: number) {
+  @GenerateSql({ params: [300], name: 'all' }, { params: [300, [DummyValue.UUID]], name: 'selected' })
+  getRunBatch(limit: number, assetIds?: string[]) {
     return this.db
       .selectFrom('cleanup_queue')
       .innerJoin('asset', 'asset.id', 'cleanup_queue.assetId')
@@ -299,6 +299,7 @@ export class CleanupRepository {
       )
       .where('cleanup_queue.status', '=', CleanupQueueStatus.Pending)
       .where('asset.deletedAt', 'is', null)
+      .$if(!!assetIds, (qb) => qb.where('cleanup_queue.assetId', 'in', assetIds!))
       .orderBy('cleanup_queue.queuedAt')
       .limit(limit)
       .execute();

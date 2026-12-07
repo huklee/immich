@@ -771,6 +771,7 @@
   "cleanup_delete_now_confirmation": "Delete the {count, plural, one {# queued item} other {# queued items}} now instead of waiting for the next run? Items linked to Google Photos are then deleted there one by one, which can take a while.",
   "cleanup_delete_now_started": "Deletion started",
   "cleanup_delete_others": "Delete the others",
+  "cleanup_delete_selected_now": "Delete {count} now",
   "cleanup_deleted_assets": "Moved {count} assets to device trash",
   "cleanup_deleting": "Moving to trash...",
   "cleanup_dry_run_notice": "Dry run: scheduled runs only log what they would delete",

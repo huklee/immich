@@ -20,6 +20,7 @@ const item = (assetId: string, overrides: Partial<CleanupQueueItemDto> = {}): Cl
 
 const a = '00000000-0000-4000-8000-00000000000a';
 const b = '00000000-0000-4000-8000-00000000000b';
+const c = '00000000-0000-4000-8000-00000000000c';
 
 test('lists queued items with status, next run and dry-run notice', async ({ api, render }) => {
   api.on({
@@ -78,7 +79,7 @@ test('deletes now after confirmation', async ({ api, app, render, settle }) => {
   await page.getByRole('button', { name: 'cleanup_delete_now' }).click();
   await app.dialogButton('delete').click();
   await settle();
-  expect(api.runCleanup).toHaveBeenCalled();
+  expect(api.runCleanup).toHaveBeenCalledWith({ body: {} });
   expect(api.dequeueCleanupAssets).not.toHaveBeenCalled();
   await expect.element(page.getByText('cleanup_queue_status_due', { exact: false })).toBeVisible();
 });
@@ -112,4 +113,40 @@ test('hides Google progress when nothing is due', async ({ api, render }) => {
 
   await expect.element(page.getByTestId('cleanup-queue-item')).toBeVisible();
   await expect.element(page.getByTestId('cleanup-google-progress')).not.toBeInTheDocument();
+});
+
+test('deletes only the selected items and skips items already in progress', async ({ api, app, render, settle }) => {
+  api.on({
+    getCleanupQueue: () => ({
+      json: { items: [item(a), item(b), item(c, { status: CleanupQueueStatus.Due })], nextRunAt: null, dryRun: false },
+    }),
+  });
+
+  await render(Page, load);
+
+  await expect.element(page.getByRole('checkbox', { name: `${c}.jpg` })).toBeDisabled();
+  await page.getByRole('checkbox', { name: `${b}.jpg` }).click();
+  await page.getByRole('button', { name: 'cleanup_delete_selected_now' }).click();
+  await app.dialogButton('delete').click();
+  await settle();
+
+  expect(api.runCleanup).toHaveBeenCalledWith({ body: { ids: [b] } });
+  await expect.element(page.getByRole('button', { name: 'cleanup_delete_now', exact: true })).toBeVisible();
+});
+
+test('select all picks every pending item', async ({ api, app, render, settle }) => {
+  api.on({
+    getCleanupQueue: () => ({
+      json: { items: [item(a), item(b), item(c, { status: CleanupQueueStatus.Due })], nextRunAt: null, dryRun: false },
+    }),
+  });
+
+  await render(Page, load);
+
+  await page.getByRole('checkbox', { name: 'select_all' }).click();
+  await page.getByRole('button', { name: 'cleanup_delete_selected_now' }).click();
+  await app.dialogButton('delete').click();
+  await settle();
+
+  expect(api.runCleanup).toHaveBeenCalledWith({ body: { ids: [a, b] } });
 });

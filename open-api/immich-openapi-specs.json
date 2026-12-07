@@ -6881,9 +6881,19 @@
     },
     "/cleanup/run": {
       "post": {
-        "description": "Queue a cleanup run immediately instead of waiting for the schedule.",
+        "description": "Queue a cleanup run immediately instead of waiting for the schedule. Pass ids to run only those queued assets.",
         "operationId": "runCleanup",
         "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CleanupRunDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "204": {
             "description": ""
@@ -23798,6 +23808,21 @@
           "failed"
         ],
         "type": "string"
+      },
+      "CleanupRunDto": {
+        "properties": {
+          "ids": {
+            "description": "Queued asset IDs to delete now. Omit to run the whole queue",
+            "items": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "type": "object"
       },
       "CleanupScopeResponseDto": {
         "properties": {
