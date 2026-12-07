@@ -150,3 +150,47 @@ test('select all picks every pending item', async ({ api, app, render, settle })
 
   expect(api.runCleanup).toHaveBeenCalledWith({ body: { ids: [a, b] } });
 });
+
+test('turns dry run off only after confirmation and back on without one', async ({ api, app, render, settle }) => {
+  api.on({ getCleanupQueue: () => ({ json: { items: [item(a)], nextRunAt: null, dryRun: true } }) });
+
+  await render(Page, load);
+
+  const toggle = page.getByRole('switch');
+  await toggle.click();
+  await app.cancelButton.click();
+  await settle();
+  expect(api.updateAdminConfig).not.toHaveBeenCalled();
+  await expect.element(toggle).toBeChecked();
+
+  await toggle.click();
+  await app.dialogButton('cleanup_dry_run_off').click();
+  await settle();
+  expect(api.updateAdminConfig).toHaveBeenCalledWith({
+    body: expect.objectContaining({ cleanup: expect.objectContaining({ dryRun: false }) }),
+  });
+});
+
+test('turns dry run on without confirmation', async ({ api, data, render, settle }) => {
+  data.adminConfig = { ...data.adminConfig, cleanup: { ...data.adminConfig.cleanup, dryRun: false } };
+  api.on({ getCleanupQueue: () => ({ json: { items: [item(a)], nextRunAt: null, dryRun: false } }) });
+
+  await render(Page, load);
+
+  await page.getByRole('switch').click();
+  await settle();
+  await expect.element(page.getByRole('dialog')).not.toBeInTheDocument();
+  expect(api.updateAdminConfig).toHaveBeenCalledWith({
+    body: expect.objectContaining({ cleanup: expect.objectContaining({ dryRun: true }) }),
+  });
+});
+
+test('hides the dry run switch from non-admins', async ({ api, data, render }) => {
+  data.user.isAdmin = false;
+  api.on({ getCleanupQueue: () => ({ json: { items: [item(a)], nextRunAt: null, dryRun: true } }) });
+
+  await render(Page, load);
+
+  await expect.element(page.getByText('cleanup_dry_run_notice')).toBeVisible();
+  await expect.element(page.getByRole('switch')).not.toBeInTheDocument();
+});
