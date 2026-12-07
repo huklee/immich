@@ -22,6 +22,7 @@
   const query = createPreloadedQuery(getCleanupQueueQuery);
   const items = $derived(query.data.items);
   const totalBytes = $derived(items.reduce((sum, item) => sum + item.fileSize, 0));
+  const dueCount = $derived(items.filter(({ status }) => status === CleanupQueueStatus.Due).length);
 
   const statusLabel: Record<CleanupQueueStatus, string> = $derived({
     [CleanupQueueStatus.Pending]: $t('cleanup_queue_status_pending'),
@@ -88,6 +89,12 @@
         </Text>
       {/if}
     </div>
+
+    {#if dueCount > 0}
+      <div data-testid="cleanup-google-progress">
+        <Alert color="primary" size="small" title={$t('cleanup_google_progress', { values: { count: dueCount } })} />
+      </div>
+    {/if}
 
     {#if items.length === 0}
       <Text color="muted" class="py-16 text-center">{$t('cleanup_queue_empty')}</Text>

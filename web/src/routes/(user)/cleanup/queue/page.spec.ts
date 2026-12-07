@@ -92,3 +92,24 @@ test('hides delete now from non-admins', async ({ api, data, render }) => {
   await expect.element(page.getByTestId('cleanup-queue-item')).toBeVisible();
   await expect.element(page.getByRole('button', { name: 'cleanup_delete_now' })).not.toBeInTheDocument();
 });
+
+test('shows Google progress while items are due', async ({ api, render }) => {
+  api.on({
+    getCleanupQueue: () => ({
+      json: { items: [item(a, { status: CleanupQueueStatus.Due }), item(b)], nextRunAt: null, dryRun: false },
+    }),
+  });
+
+  await render(Page, load);
+
+  await expect.element(page.getByTestId('cleanup-google-progress')).toBeVisible();
+});
+
+test('hides Google progress when nothing is due', async ({ api, render }) => {
+  api.on({ getCleanupQueue: () => ({ json: { items: [item(a)], nextRunAt: null, dryRun: false } }) });
+
+  await render(Page, load);
+
+  await expect.element(page.getByTestId('cleanup-queue-item')).toBeVisible();
+  await expect.element(page.getByTestId('cleanup-google-progress')).not.toBeInTheDocument();
+});

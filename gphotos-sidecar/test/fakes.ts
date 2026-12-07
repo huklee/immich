@@ -95,6 +95,7 @@ export const startFakeImmich = async () => {
     due: [] as { assetId: string; originalFileName: string }[],
     dryRun: false,
     results: [] as { assetId: string; success: boolean; error?: string }[],
+    reports: 0,
     apiKeys: new Set<string>(),
   };
   let next = 0;
@@ -137,6 +138,7 @@ export const startFakeImmich = async () => {
     }
     if (req.method === 'POST' && url.pathname === '/api/cleanup/queue/results') {
       state.results.push(...JSON.parse(body.toString()).results);
+      state.reports++;
       json(204);
       return;
     }

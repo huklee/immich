@@ -777,6 +777,7 @@
   "cleanup_found_assets": "Found {count} backed up assets",
   "cleanup_found_assets_with_size": "Found {count} backed up assets ({size})",
   "cleanup_google_photos": "Google Photos",
+  "cleanup_google_progress": "Deleting in Google Photos, one by one: {count, plural, one {# item} other {# items}} left. This page updates automatically.",
   "cleanup_group_count": "{count, plural, one {# copy} other {# copies}}",
   "cleanup_icloud_shared_albums_excluded": "iCloud Shared Albums are excluded from the scan",
   "cleanup_large_file": "Large file",

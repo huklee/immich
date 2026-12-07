@@ -253,6 +253,7 @@ describe('sidecar against fake Google Photos and Immich', () => {
         { assetId: 'asset-b', success: true },
         { assetId: 'asset-c', success: false, error: 'No Google Photos id for this asset' },
       ]);
+      assert.equal(t.immich.state.reports, 3, 'each item is reported as soon as it is done');
     } finally {
       await t.close();
     }

@@ -1,6 +1,7 @@
 import { asMutation, queryClient } from '#lib/queries/client.ts';
 import { QueryKeys } from '#lib/queries/query-keys.ts';
 import {
+  CleanupQueueStatus,
   dequeueCleanupAssets,
   enqueueCleanupAssets,
   getCleanupQueue,
@@ -21,6 +22,9 @@ export const getCleanupQueueQuery = () =>
   queryOptions({
     queryKey: QueryKeys.cleanupQueue(),
     queryFn: ({ signal }) => getCleanupQueue({}, { signal }),
+    // Poll while the sidecar works through due items so progress shows live.
+    refetchInterval: ({ state }) =>
+      state.data?.items.some(({ status }) => status === CleanupQueueStatus.Due) ? 5000 : false,
   });
 
 const invalidateCleanup = () => queryClient.invalidateQueries({ queryKey: QueryKeys.cleanup() });
